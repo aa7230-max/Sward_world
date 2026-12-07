@@ -3601,8 +3601,13 @@ async function boot() {
       onEvent: (kind, d) => {
         // ⚔️ 1.2.1 — 때렸을 때 '손끝·눈·귀' 셋 다 즉시: 진동 + 타격음 + 화면 흔들림(숫자는 v120 담당)
         if (kind === 'hit') {
-          try { Sfx.hit(); } catch (e) { }
-          buzz(d && d.boss ? 30 : 16);
+          // 블랙홀 틱처럼 0.2초마다 여러 번 맞을 때 소리·진동이 몰리지 않게 70ms 간격만
+          const t0 = now();
+          if (t0 - (S.hitSfxAt || 0) > 70) {
+            S.hitSfxAt = t0;
+            try { Sfx.hit(); } catch (e) { }
+            buzz(d && d.boss ? 30 : 16);
+          }
           if (d && d.dmg > 40) shakeCanvas(0.55);
         } else if (kind === 'kill') {
           try { Sfx.thump(0.85); } catch (e) { } buzz(24);
