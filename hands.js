@@ -15,12 +15,12 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js';
-import { createCloudPet } from './petcloud.js';
-import { mountPvp } from './pvp.js';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js';
-import { createRealms } from './realms.js';
-import { mountAdventureUI } from './adventure-ui.js';
+import { createCharacters } from './characters.js?v=1.1.0';
+import { createCloudPet } from './petcloud.js?v=1.1.0';
+import { mountPvp } from './pvp.js?v=1.1.0';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.1.0';
+import { createRealms } from './realms.js?v=1.1.0';
+import { mountAdventureUI } from './adventure-ui.js?v=1.1.0';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -1456,7 +1456,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.1.0', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -3365,7 +3365,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js');
+      const { createVillage } = await import('./village.js?v=1.1.0');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),

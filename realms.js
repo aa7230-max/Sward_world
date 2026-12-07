@@ -550,7 +550,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
 
   /* ── CC0 무기(GLTF) — Wyrdholm의 axe/spear/hammer (각 20~44KB, CC0)만 가볍게 빌려 써요 ── */
   const weaponOf = { skadi: './models/axe.glb', mors: './models/spear.glb', raiden: './models/hammer.glb' };
-  let weaponsLoaded = false;
+  let weaponsLoaded = false, weaponErr = '';
   async function loadWeapons() {
     if (weaponsLoaded) return; weaponsLoaded = true;
     try {
@@ -571,7 +571,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
           holder.add(root);
           holder.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true; } });
           cache[id] = holder;
-        } catch (e) { }
+        } catch (e) { weaponErr = 'load:' + String(e && e.message || e).slice(0, 80); }
       }
       for (const n of npcs) {
         const w = cache[n.id];
@@ -1296,7 +1296,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
           region: state.active, duel: state.duel ? { id: state.duel.npc.id, hp: Math.round(state.duel.hp), max: state.duel.max, guard: state.duel.guard } : null,
           beasts: beasts.filter((b) => b.on).map((b) => ({ name: b.name, hp: Math.round(b.hp), x: +b.x.toFixed(1), z: +b.z.toFixed(1), guard: b.guard > 0 })),
           items: items.filter((i) => i.on).map((i) => ({ type: i.type, x: +i.x.toFixed(1), z: +i.z.toFixed(1) })),
-          npcs: npcs.map((n) => ({ id: n.id, x: +n.x.toFixed(1), z: +n.z.toFixed(1), duel: n.inDuel, weapon: !!n.weapon, vrm: !!champ, vis: n.g.visible })),
+          npcs: npcs.map((n) => ({ id: n.id, x: +n.x.toFixed(1), z: +n.z.toFixed(1), duel: n.inDuel, weapon: !!n.weapon, vrm: !!champ, vis: n.g.visible })), weaponErr,
           visible: regions.filter((r) => r.group.visible).map((r) => r.id),
         };
       },
