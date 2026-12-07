@@ -19,6 +19,14 @@
 | troll.glb | 이끼 트롤 · 결투의 대마법사 · 심연의 왕 | "Troll" by **SJunior3d** | **CC BY 4.0** | https://sketchfab.com/3d-models/bceb1cb47186457c8571a23e6aff1b8e |
 | wanderer.glb | 내 마을 주민 | Wyrdholm가 생성·리깅한 정착민 몸 | CC0 1.0 | `blendi/wyrdholm/assets-src/wanderer/wanderer.glb` |
 
+
+## 압축 해제기 (v1.2.1)
+
+`vendor/three/addons/libs/meshopt_decoder.module.js` — **meshoptimizer** by Arseny Kapoulkine,
+three.js 예제 배포본(0.187.0) 그대로. **MIT License**.
+이유: Wyrdholm 모델(`boar`·`elk`·`troll`)과 소품(`rock_a`·`stump`)은 `EXT_meshopt_compression` 으로 압축돼 있어
+디코더 없이는 GLB 파싱이 실패합니다. v1.2.0 에서 이 모델들이 **화면에 안 보이고 피격만 되던** 원인입니다.
+
 **바꾼 것(CC BY 표시):** 스케일을 이 게임 크기에 맞춰 조정, 애니메이션 클립 이름 유지, 재질을 Lambert로 교체,
 그림자 끔, 일부는 어두운 그림자 색으로 틴트(보스/침입자). 원본 저작자와 무관·비후원.
 

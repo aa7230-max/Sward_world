@@ -11,6 +11,9 @@
 
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+/* ⚔️ 1.2.1 근본 수정: Wyrdholm 에셋(boar·elk·troll)은 EXT_meshopt_compression 으로 압축돼 있어요.
+   디코더가 없으면 GLB 다운로드는 200인데 파싱이 실패해 → 적이 '투명'해지고 공격만 받았습니다. */
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 /* 종 정의 — 높이(m)는 실제 모델의 키를 이 값에 맞춰요 */
 export const SPECIES = {
@@ -30,6 +33,7 @@ export function createBestiary({ THREE, scene, log }) {
   const gltf = new Map();          // key → { scene, animations }
   const pending = new Map();       // key → Promise
   const actors = [];               // { key, root, mixer, clips, active, ... }
+  const failed = new Set();        // 두 번 다시 요청하지 않게(같은 404·파싱 실패 반복 방지)
   let disposed = false;
   const note = (m) => { try { log?.(m); } catch (e) { } };
 
@@ -68,11 +72,12 @@ export function createBestiary({ THREE, scene, log }) {
     const p = new Promise((res, rej) => {
       try {
         const ld = new GLTFLoader();
+        try { ld.setMeshoptDecoder(MeshoptDecoder); } catch (e) { }
         ld.load(def.url, (g) => {
           gltf.set(key, { scene: g.scene, animations: g.animations || [] });
           note(`모델 준비 · ${key} (${(g.animations || []).length}동작)`);
           res(gltf.get(key));
-        }, undefined, (e) => { note('모델 실패 · ' + key); rej(e); });
+        }, undefined, (e) => { note('모델 실패 · ' + key + ' · ' + (e?.message || e)); failed.add(key); rej(e); });
       } catch (e) { rej(e); }
     });
     pending.set(key, p);
@@ -84,13 +89,12 @@ export function createBestiary({ THREE, scene, log }) {
     if (!g) return null;
     const root = SkeletonUtils.clone(g.scene);
     relight(root, !!opt.shadow);
-    // 높이 정규화
+    // 높이 정규화 — 기준 배율을 한 번만 재고 저장해요(재사용 때 곱이 겹쳐 커지거나 작아지던 버그 수정)
     const bb = new THREE.Box3().setFromObject(root);
-    const raw = Math.max(0.001, bb.max.y - bb.min.y);
-    const want = (opt.h || SPECIES[key].h) * (opt.scale || 1);
-    const k = want / raw;
-    root.scale.setScalar(k);
-    root.position.y = -bb.min.y * k;
+    const raw = Math.max(0.05, bb.max.y - bb.min.y);
+    const baseK = SPECIES[key].h / raw;
+    root.scale.setScalar(baseK);
+    root.position.y = -bb.min.y * baseK;
     root.visible = false;
     const holder = new THREE.Group();
     holder.add(root);
@@ -101,7 +105,7 @@ export function createBestiary({ THREE, scene, log }) {
       const clip = g.animations.find((a) => a.name === name) || g.animations.find((a) => a.name?.toLowerCase() === String(name).toLowerCase());
       if (clip) clips[k2] = mixer.clipAction(clip);
     }
-    const a = { key, holder, root, mixer, clips, cur: '', active: false, shadow: !!opt.shadow, at: 0 };
+    const a = { key, holder, root, mixer, clips, cur: '', active: false, shadow: !!opt.shadow, at: 0, baseK, baseH: SPECIES[key].h };
     actors.push(a);
     return a;
   }
@@ -127,12 +131,10 @@ export function createBestiary({ THREE, scene, log }) {
     if (!a) return null;
     a.active = true;
     a.holder.visible = true;
-    if (opt.h) {
-      const def = SPECIES[key];
-      const bb = new THREE.Box3().setFromObject(a.root);
-      const cur = (bb.max.y - bb.min.y) || def.h;
-      a.root.scale.multiplyScalar((opt.h / cur));
-    }
+    // 절대 배율로 다시 맞춰요(누적 곱하지 않음)
+    const want = (opt.h || a.baseH) * (opt.scale || 1);
+    const k = (a.baseK || 1) * (want / (a.baseH || 1));
+    if (Number.isFinite(k) && k > 0.0001 && k < 400) a.root.scale.setScalar(k);
     if (opt.tint) setTint(a, opt.tint);
     play(a, 'idle', 0);
     return a;
@@ -142,18 +144,20 @@ export function createBestiary({ THREE, scene, log }) {
     a.active = false; a.holder.visible = false; a.cur = '';
     for (const c of Object.values(a.clips)) { try { c.stop(); } catch (e) { } }
   }
+  const _tint = new THREE.Color();
   function setTint(a, hex) {
     if (!a) return;
+    _tint.set(hex);
     a.root.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) { if (m && m.color && !m.__tintBase) { m.__tintBase = m.color.clone(); } if (m && m.color) m.color.copy(m.__tintBase || m.color).lerp(new THREE.Color(hex), 0.55); }
+      for (const m of mats) { if (m && m.color && !m.__tintBase) { m.__tintBase = m.color.clone(); } if (m && m.color) m.color.copy(m.__tintBase || m.color).lerp(_tint, 0.55); }
     });
   }
 
   function pose(a, x, y, z, yaw, motion) {
     if (!a) return;
-    a.holder.visible = true;
+    a.holder.visible = a.want !== false;
     a.holder.position.set(x, y, z);
     a.holder.rotation.y = yaw;
     play(a, motion || 'idle');
@@ -162,11 +166,13 @@ export function createBestiary({ THREE, scene, log }) {
   function update(dt, camPos) {
     if (disposed) return;
     for (const a of actors) {
-      if (!a.active || !a.holder.visible) continue;
+      if (!a.active) continue;
       const p = a.holder.position;
       if (camPos) {
         const d2 = (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2;
-        a.holder.visible = d2 < 60 * 60;
+        // 60m 밖은 그리지 않아요. 단, 누가 "숨김"으로 표시했으면(결투장 등) 그대로 둡니다.
+        if (a.holder.visible && d2 > 60 * 60) a.holder.visible = false;
+        else if (!a.holder.visible && a.want !== false && d2 < 55 * 55) a.holder.visible = true;
         if (!a.holder.visible) continue;
         if (d2 > 30 * 30) { a.mixer.update(dt * 0.6); continue; }
       }
@@ -175,10 +181,13 @@ export function createBestiary({ THREE, scene, log }) {
   }
 
   async function preload(keys) {
-    const list = [...new Set(keys)].filter((k) => SPECIES[k] && !gltf.has(k));
+    const list = [...new Set(keys)].filter((k) => SPECIES[k] && !gltf.has(k) && !failed.has(k));
     for (const k of list) { try { await load(k); } catch (e) { } }
     return [...gltf.keys()];
   }
+  /* 지금 이 순간 쓸 수 있는 모델인지 — 아니면 부르는 쪽이 실루엣을 보여 줘요 */
+  function has(key) { return gltf.has(key); }
+  function isFailed(key) { return failed.has(key); }
 
   function dispose() {
     disposed = true;
@@ -193,7 +202,7 @@ export function createBestiary({ THREE, scene, log }) {
   }
 
   return {
-    take, give, setTint, pose, play, update, preload, load, dispose,
+    take, give, setTint, pose, play, update, preload, load, dispose, has, isFailed, show(a, on) { if (a) { a.want = on !== false; a.holder.visible = on !== false; } },
     get ready() { return [...gltf.keys()]; },
     SPECIES,
   };

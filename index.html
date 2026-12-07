@@ -18,6 +18,28 @@
       (() => { try { if (new URLSearchParams(location.search).has('nogpu')) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }); } catch (e) { } })();
     </script>
     <script>
+      // ⚔️ 1.2.1 — 진동(햅틱) 한 길로 모으기.
+      //   navigator.vibrate 는 WebView 안에서 '사용자 터치'가 한 번도 없으면 조용히 무시돼요(손 제스처로만
+      //   공격하면 터치가 없어 진동이 아예 안 울렸습니다). 앱(sword-world.apk)은 AndroidVibe 다리로 직접 울립니다.
+      window.__vibe = function (pattern) {
+        const arr = Array.isArray(pattern) ? pattern : [pattern == null ? 22 : pattern];
+        try {
+          const A = window.AndroidVibe;
+          if (A && typeof A.vibrate === 'function') {
+            A.vibrate(arr.join(','));
+            return true;
+          }
+        } catch (e) { }
+        try { if (navigator.vibrate) { navigator.vibrate(arr); return true; } } catch (e) { }
+        return false;
+      };
+      // 첫 터치로 '사용자 활성화'를 만들어 두면 브라우저 판에서도 진동이 살아나요.
+      (() => {
+        const wake = () => { try { navigator.vibrate?.(0); } catch (e) { } window.__vibeOn = true; removeEventListener('pointerdown', wake); };
+        addEventListener('pointerdown', wake, { passive: true });
+      })();
+    </script>
+    <script>
       // ⚔️ 소드 월드: 이 페이지는 언제나 '모래놀이(?sandbox)'로 열려요 — 이 사본에는 마법사 모델이 없어
       // 결투는 없고, 초원·마을·마법·수호만 있어요. 오프닝 없이 바로 시작해요.
       (() => {
@@ -792,6 +814,56 @@
       /* 대시 버튼 쿨타임 */
       .abtn.dash.cool { opacity: 0.45; }
       .abtn.dash.cool .ic svg { filter: none; }
+
+      /* ── v1.2.1 스토리 안내 카드 · 스토리 판 ── */
+      #hm-gcard { position: absolute; left: 50%; bottom: calc(var(--safe) + 196px); transform: translate(-50%, 14px) scale(0.98);
+        width: min(88vw, 410px); display: flex; align-items: flex-start; gap: 10px; padding: 11px 34px 12px 12px; border-radius: 18px;
+        background: linear-gradient(180deg, rgba(30, 22, 52, 0.96), rgba(15, 11, 30, 0.96));
+        box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.34), 0 14px 38px rgba(0, 0, 0, 0.5), 0 0 26px rgba(255, 200, 110, 0.12);
+        opacity: 0; pointer-events: none; transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25); z-index: 12; }
+      #hm-gcard.on { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+      #hm-gcard .av { width: 42px; height: 42px; flex: none; border-radius: 14px; display: grid; place-items: center; font-size: 22px;
+        background: radial-gradient(circle at 50% 35%, rgba(255, 226, 168, 0.34), rgba(255, 190, 90, 0.10) 62%, transparent 74%);
+        box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.36), 0 0 18px rgba(255, 190, 90, 0.25);
+        animation: g-float 3.6s ease-in-out infinite; }
+      @keyframes g-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+      #hm-gcard .body { min-width: 0; flex: 1; }
+      #hm-gcard .body b { display: block; font-size: 9.5px; letter-spacing: 0.14em; color: #ffe4ae; margin: 1px 0 3px; }
+      #hm-gcard .body p { margin: 0; font-size: 12px; line-height: 1.5; color: #f7eeda; letter-spacing: 0.01em; word-break: keep-all; }
+      #hm-gcard .dots { display: flex; gap: 4px; margin-top: 6px; }
+      #hm-gcard .dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 224, 170, 0.28); transition: background 0.2s, transform 0.2s; }
+      #hm-gcard .dots i.on { background: #ffd98e; transform: scale(1.25); }
+      #hm-gnext { position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0 0 2px;
+        font-size: 17px; line-height: 1; color: #1a1024; background: linear-gradient(180deg, #ffe6ac, #e8b866);
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); }
+      #hm-gskip { position: absolute; right: 8px; top: 6px; width: 22px; height: 22px; border: 0; border-radius: 8px; background: transparent;
+        color: rgba(255, 232, 190, 0.55); font-size: 12px; }
+      #hm-gskip:active, #hm-gnext:active { transform: scale(0.92); }
+      #hm-quest.guide { pointer-events: auto; cursor: pointer; }
+      #hm-quest.guide::after { content: '›'; margin-left: 2px; color: rgba(255, 224, 170, 0.6); font-size: 11px; }
+
+      #hm-gpanel { position: absolute; inset: 0; z-index: 24; display: none; place-items: center; padding: 16px;
+        background: radial-gradient(ellipse at center, rgba(12, 8, 24, 0.62), rgba(7, 4, 16, 0.88)); }
+      #hm-gpanel.on { display: grid; }
+      #hm-gpanel .box { width: min(94vw, 430px); max-height: 76vh; overflow: auto; padding: 13px 14px 12px; border-radius: 20px; pointer-events: auto;
+        background: linear-gradient(180deg, rgba(30, 22, 52, 0.98), rgba(14, 10, 28, 0.98));
+        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.36), 0 22px 60px rgba(0, 0, 0, 0.55); }
+      #hm-gpanel header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      #hm-gpanel header b { font-size: 13px; letter-spacing: 0.04em; color: #ffe9c0; }
+      #hm-gpanel header button { width: 30px; height: 30px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: #f0e4cc; font-size: 13px; }
+      #hm-glist .ch { position: relative; padding: 9px 56px 9px 11px; margin-bottom: 7px; border-radius: 13px; background: rgba(255, 255, 255, 0.045);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+      #hm-glist .ch.now { background: linear-gradient(180deg, rgba(255, 214, 140, 0.16), rgba(255, 190, 90, 0.06));
+        box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.5), 0 0 20px rgba(255, 200, 110, 0.14); }
+      #hm-glist .ch.done { opacity: 0.62; }
+      #hm-glist .ch b { display: block; font-size: 11.5px; color: #ffeccc; margin-bottom: 2px; }
+      #hm-glist .ch span { display: block; font-size: 11px; color: #cfe6ff; margin-bottom: 3px; }
+      #hm-glist .ch small { display: block; font-size: 10.5px; line-height: 1.45; color: rgba(240, 232, 214, 0.7); word-break: keep-all; }
+      #hm-glist .ch em { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; padding: 5px 9px; border-radius: 9px;
+        color: #1a1024; background: linear-gradient(180deg, #ffe6ac, #e4b463); }
+      #hm-greset { width: 100%; margin-top: 4px; padding: 10px; border: 0; border-radius: 12px; font-size: 11.5px; color: #ffe9c0;
+        background: rgba(255, 214, 140, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.32); }
+      #hm-greset.ask { background: rgba(255, 120, 140, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 140, 160, 0.55); color: #ffd7dd; }
     </style>
     <style>
       /* ═══════════════ v1.2.0 — 피격 비네트 · 큰 데미지 숫자 · 얼굴시선 버튼 · 기억 · 내 마을 ═══════════════ */
@@ -966,7 +1038,7 @@
           <button data-mode="weather"><span>🌤️</span><small id="hm-w-label">맑음</small></button>
           <button data-mode="sound" id="hm-btn-sound" class="on"><span id="hm-sound-ic">🔊</span><small id="hm-sound-label">소리 켜짐</small></button>
           <button data-mode="face"><span>👁️</span><small id="hm-face-label">얼굴 끔</small></button>
-          <button data-mode="story"><span>📜</span><small>장</small></button>
+          <button data-mode="story"><span>📜</span><small>스토리 안내</small></button>
         </div>
         <div class="sec">전투 · 성장</div>
         <div class="row">
@@ -998,7 +1070,7 @@
         <div class="row">
           <button class="wide quit" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver">소드 월드 <b>v1.1.1</b></div>
+        <div id="hm-ver">소드 월드 <b>v1.2.1</b></div>
       </div>
 
       <div id="hm-npc"><b id="hm-npc-name">마을 장로</b><span id="hm-npc-line"></span></div>
@@ -1019,6 +1091,24 @@
         <button class="abtn fly" data-act="fly"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 15c3-1 5-4 9-4s6 3 9 4"/><path d="M12 11V3"/><path d="m9 6 3-3 3 3"/><path d="M6 20h12"/></svg></span><small>하늘 날기</small><span class="rip"></span></button>
       </div>
 
+      <!-- ⚔️ v1.2.1 스토리 안내자 '리라' — 들어가면 말을 걸고 목표까지 데려가요 -->
+      <div id="hm-gcard">
+        <div class="av"><span id="hm-gem">🕯️</span></div>
+        <div class="body">
+          <b id="hm-gwho">안내인 리라</b>
+          <p id="hm-gtext"></p>
+          <div class="dots" id="hm-gdots"></div>
+        </div>
+        <button id="hm-gnext" aria-label="계속">›</button>
+        <button id="hm-gskip" aria-label="안내 닫기">✕</button>
+      </div>
+      <div id="hm-gpanel">
+        <div class="box">
+          <header><b>📜 스토리 · 다섯 장</b><button id="hm-gpanel-x" aria-label="닫기">✕</button></header>
+          <div id="hm-glist"></div>
+          <button id="hm-greset" hidden>📜 스토리 다시 시작</button>
+        </div>
+      </div>
       <div id="hm-toast"></div>
       <div id="hm-combo"></div>
       <div id="hm-debug"></div>
@@ -1194,7 +1284,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.2.0';
+        const CLIENT_VERSION = '1.2.1';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1281,7 +1371,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.2.0"></script>
+    <script type="module" src="hands.js?v=1.2.1"></script>
     <script type="module" src="assets/main.js"></script>
   </body>
 </html>

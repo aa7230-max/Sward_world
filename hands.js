@@ -15,16 +15,18 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.2.0';
-import { createCloudPet } from './petcloud.js?v=1.2.0';
-import { mountPvp } from './pvp.js?v=1.2.0';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.2.0';
-import { createRealms } from './realms.js?v=1.2.0';
-import { mountAdventureUI } from './adventure-ui.js?v=1.2.0';
-import { createArena } from './arena.js?v=1.2.0';
-import { createBestiary } from './monsters.js?v=1.2.0';
-import { createV120 } from './v120.js?v=1.2.0';
-import { createHome } from './home.js?v=1.2.0';
+import { createCharacters } from './characters.js?v=1.2.1';
+import { createCloudPet } from './petcloud.js?v=1.2.1';
+import { mountPvp } from './pvp.js?v=1.2.1';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.2.1';
+import { createRealms } from './realms.js?v=1.2.1';
+import { mountAdventureUI } from './adventure-ui.js?v=1.2.1';
+import { createArena } from './arena.js?v=1.2.1';
+import { createBestiary } from './monsters.js?v=1.2.1';
+import { createV120 } from './v120.js?v=1.2.1';
+import { createHome } from './home.js?v=1.2.1';
+import { createGuide } from './guide.js?v=1.2.1';
+import { createRemix } from './remix.js?v=1.2.1';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -203,7 +205,8 @@ function emit(kind, data) {
   S.events.push({ seq: ++S.evSeq, t: Math.round(now()), kind, data: data || null });
   if (S.events.length > 64) S.events.splice(0, S.events.length - 64);
 }
-function buzz(ms) { try { navigator.vibrate?.(ms); } catch (e) { } }
+/* ⚔️ 1.2.1 — 진동: 앱(AndroidVibe) → navigator.vibrate → (둘 다 막히면) 손맛은 소리·화면으로 */
+function buzz(ms) { try { return window.__vibe ? window.__vibe(ms) : navigator.vibrate?.(ms); } catch (e) { return false; } }
 /* 스킬마다 다른 진동 — 작은 기술은 짧게 톡, 큰 기술은 묵직하게 울려요 */
 function vibSkill(key, power) {
   const base = VIB[key] || [10];
@@ -986,14 +989,26 @@ function applyInput(s, dt) {
   }
 
   // ── 이동: 조이스틱 ──
-  if (S.joy.x || S.joy.y) {
-    s.move.x = clamp(s.move.x + S.joy.x, -1, 1);
-    s.move.y = clamp(s.move.y + S.joy.y, -1, 1);
+  // ⚔️ 1.2.1 부드러운 이동: 손가락 입력은 프레임마다 튀어요(터치 이벤트가 60Hz보다 거칠고, 방향이 계단처럼 꺾임).
+  //   ⇒ 입력을 0.07초 시정수로 이어 붙이고, 아주 작은 손떨림은 0으로 눌러요. 급정지는 유지(빠른 손 뗌은 곧바로 0).
+  const jx = S.joy.x || 0, jy = S.joy.y || 0, jl = Math.hypot(jx, jy);
+  const jtx = jl < 0.12 ? 0 : jx, jty = jl < 0.12 ? 0 : jy;
+  const js = (S.joyS = S.joyS || { x: 0, y: 0 });
+  if (jtx === 0 && jty === 0) { js.x = 0; js.y = 0; }
+  else {
+    const k = 1 - Math.exp(-dt / 0.055);           // 약 55ms — 뚝 끊기지 않고 미끄러지듯
+    js.x += (jtx - js.x) * k; js.y += (jty - js.y) * k;
+    if (Math.abs(js.x) < 0.004) js.x = 0;
+    if (Math.abs(js.y) < 0.004) js.y = 0;
+  }
+  if (js.x || js.y) {
+    s.move.x = clamp(s.move.x + js.x, -1, 1);
+    s.move.y = clamp(s.move.y + js.y, -1, 1);
     const l = Math.hypot(s.move.x, s.move.y);
     if (l > 1) { s.move.x /= l; s.move.y /= l; }
   }
   // 달리기(버튼) · 조이스틱을 끝까지 밀어도 달려요
-  const runBtn = S.keys.run || (Math.hypot(S.joy.x, S.joy.y) > 0.9);
+  const runBtn = S.keys.run || (jl > 0.9);
   if (runBtn) s.sprint = true;
   // 날 때는 조금 더 멀리, 더 빠르게
   if (S.fly) {
@@ -1592,7 +1607,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.2.0', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.2.1', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -2207,7 +2222,7 @@ function frame() {
     watchQuality(dt);
     if (anyCharge()) updateCharge(t);
     if (S.prayer.on) prayerTick(dt);
-    paintCursors(t);
+    if (t - (S.curAt || 0) >= 32) { S.curAt = t; paintCursors(t); }   // 손 커서는 30fps면 충분 — DOM 부하 절반
     updateFx(dt);
     if (S.rain) updateRain(dt);
     if (S.face.on || S.cal.scanning) { faceTick(); faceStream(); }
@@ -2225,6 +2240,8 @@ function frame() {
     if (S.arena) { try { S.arena.update(dt); } catch (e) { } }
     if (S.bestiary) { try { S.bestiary.update(dt, S.lab?.camera?.position); } catch (e) { } }
     if (S.advUI) { try { S.advUI.tick(dt); } catch (e) { } }
+    if (S.guide) { try { S.guide.update(dt); } catch (e) { } }
+    if (S.remix) { try { S.remix.update(dt); } catch (e) { } }
     try { moveGuard(dt, t); } catch (e) { }
     if (t - (S.regionAt || 0) > 260) { S.regionAt = t; paintRegion(); paintDash(); }
     // 게임 자체 렌더 루프가 어떤 이유로 멈춘 기기(백그라운드 복귀·구형 WebView)에서는
@@ -2245,7 +2262,7 @@ function frame() {
       }
     } catch (e) { }
     if (t - (S.storyAt || 0) > 150) { S.storyAt = t; paintStory(); paintFoes(); }
-    paintNpc();
+    if (t - (S.npcAt || 0) >= 110) { S.npcAt = t; paintNpc(); }         // NPC 버튼은 9fps면 충분
     if (t - (S.windAt || 0) > 220) {
       S.windAt = t;
       const w = S.lab?.walker;
@@ -2409,7 +2426,7 @@ function bindMenu() {
     if (m === 'full') { toggleFull(); return; }
     if (m === 'weather') { cycleWeather(); return; }
     if (m === 'face') { toggleFace(); return; }
-    if (m === 'story') { tellStory(); return; }
+    if (m === 'story') { try { if (S.guide) { S.guide.openPanel(true); } else tellStory(); } catch (e) { } return; }
     if (m === 'quit') { quitWorld(); return; }
     if (m === 'install') { askInstall(); return; }
     if (m === 'reload') { location.reload(); return; }
@@ -3468,6 +3485,23 @@ async function boot() {
   try {
     S.bestiary = createBestiary({ THREE: lab.THREE, scene: lab.scene, log });
   } catch (e) { console.warn('bestiary', e); }
+  /* ⚔️ 1.2.1 — 처음 만나는 적에서 '뚝' 끊기지 않게, 모델 10종을 한 마리씩 미리 받아 둬요.
+     (전투 중 GLB 파싱·텍스처 업로드가 프레임을 잡아먹던 원인) 데이터 절약 모드·느린 회선에선 건너뜁니다. */
+  try {
+    const c = navigator.connection || {};
+    const cheap = c.saveData || /2g|slow-2g|3g/.test(c.effectiveType || '');
+    if (!cheap) {
+      const keys = ['fox', 'boar', 'deer', 'elk', 'rabbit', 'frog', 'heron', 'owl', 'troll', 'villager'];
+      let i = 0;
+      const step = () => {
+        if (S.disposed || i >= keys.length) return;
+        const k = keys[i++];
+        try { S.bestiary?.load?.(k).catch(() => { }); } catch (e) { }
+        setTimeout(step, 900);
+      };
+      setTimeout(step, 6000);
+    }
+  } catch (e) { }
   // 🌍 넓은 월드: 원본은 고향 반경 84m 밖을 막아 두었어요. 다섯 마을을 여행할 수 있게 울타리를 넓혀요.
   try { if (lab.world && Number.isFinite(lab.world.edge)) lab.world.edge = 300; } catch (e) { }
   S.v3 = new S.THREE.Vector3(); S.v3b = new S.THREE.Vector3(); S.dir = new S.THREE.Vector3();
@@ -3518,7 +3552,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.2.0');
+      const { createVillage } = await import('./village.js?v=1.2.1');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
@@ -3565,8 +3599,19 @@ async function boot() {
       guard: () => ({ ward: !!S.wardOn, dash: (S.dashFor || 0) > 0 }),
       camera: lab.camera,
       onEvent: (kind, d) => {
+        // ⚔️ 1.2.1 — 때렸을 때 '손끝·눈·귀' 셋 다 즉시: 진동 + 타격음 + 화면 흔들림(숫자는 v120 담당)
+        if (kind === 'hit') {
+          try { Sfx.hit(); } catch (e) { }
+          buzz(d && d.boss ? 30 : 16);
+          if (d && d.dmg > 40) shakeCanvas(0.55);
+        } else if (kind === 'kill') {
+          try { Sfx.thump(0.85); } catch (e) { } buzz(24);
+        } else if (kind === 'guard') {
+          try { Sfx.slash(); } catch (e) { } buzz(10);
+        }
         try { S.advUI?.onEvent(kind, d); } catch (e) { }
         try { S.v120?.onEvent(kind, d); } catch (e) { }
+        try { S.guide?.onEvent(kind, d); } catch (e) { }
       },
     });
     const rs = S.realms.stats;
@@ -3581,6 +3626,17 @@ async function boot() {
       },
       onTeleport: (id) => { S.realms?.teleportTo(id); },
     });
+    // ⚔️ v1.2.1 — 스토리 안내자 '리라': 들어가면 말을 걸고 목표까지 데려가요
+    try {
+      S.guide = createGuide({
+        THREE: lab.THREE, lab, S, realms: S.realms, village: S.village,
+        toast, combo, petSay: (txt, ms) => { try { petSay(txt, ms); } catch (e) { } },
+      });
+    } catch (e) { console.warn('guide', e); }
+    // ⚔️ v1.2.1 — 리믹스 4종의 얼굴(마법 탑·선돌·유리 온실·태양 유적·심연 성문)
+    try {
+      S.remix = createRemix({ THREE: lab.THREE, lab, realms: S.realms, log });
+    } catch (e) { console.warn('remix', e); }
     // ⚔️ v1.2.0 — 결투장 집중 모드 · 전투 연출(블랙홀/데미지 숫자/피격) · 내 마을
     try {
       S.arena = createArena({
@@ -3713,6 +3769,8 @@ async function boot() {
     toast('⚔️ 소드 월드 · 손을 보여 주세요', 2400);
     log('소드 월드 시작');
     tellParent({ grumSword: 'ready' });   // 앱이 '불러오는 중' 막을 걷어요
+    // ⚔️ v1.2.1 — 10초 안에 안내자가 말을 걸어요(이미 다섯 장을 마쳤으면 자유 모험 안내)
+    setTimeout(() => { try { S.guide?.start(); } catch (e) { } }, 1400);
   };
   const beginWhenReady = () => {
     if (S.startedAt) return;
@@ -3879,6 +3937,14 @@ function api() {
     hole: (power = 1, range = 14) => { try { S.v120?.castBlackHole(power, range); } catch (e) { } return true; },
     aoe: (x, z, r = 6, d = 30) => S.realms?.aoe?.(x, S.lab.world.ground(x, z) + 1, z, r, d)?.length ?? 0,
     models: () => ({ ready: S.bestiary?.ready || [] }),
+    // ⚔️ v1.2.1 검사용
+    guideState: () => S.guide?.state || null,
+    guideCard: () => ({ on: !!document.getElementById('hm-gcard')?.classList.contains('on'), text: document.getElementById('hm-gtext')?.textContent || '', who: document.getElementById('hm-gwho')?.textContent || '' }),
+    guidePanel: (on) => { try { if (on === false) S.guide?.openPanel(false); else S.guide?.openPanel(true); } catch (e) { } return !!document.getElementById('hm-gpanel')?.classList.contains('on'); },
+    guideStart: () => { try { S.guide?.start(); return true; } catch (e) { return false; } },
+    remix: () => (S.remix ? { built: !!S.remix.built, groups: S.remix.groups.length } : null),
+    vibe: (pat) => { try { return { has: typeof window.__vibe, bridge: typeof window.AndroidVibe, ok: window.__vibe ? window.__vibe(pat || 12) : false }; } catch (e) { return { err: String(e) }; } },
+    chipText: () => document.getElementById('hm-quest-goal')?.textContent || '',
     home: () => S.home?.debug || null,
     giveGold: (n = 500) => { try { S.realms.addGold(n); return S.realms.stats.gold; } catch (e) { return 0; } },
     build: (id) => S.home?.buildById?.(id) ?? false,

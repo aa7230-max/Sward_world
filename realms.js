@@ -533,7 +533,14 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   const BEAST_MAX = 5;
   for (let i = 0; i < BEAST_MAX; i++) {
     const m = buildBeastMesh();
-    beasts.push({ on: false, ...m, hp: 1, max: 1, x: 0, z: 0, y: 0, sp: 1, dmg: 1, size: 1, name: '', em: '', key: '', guard: 0, dash: 0, atkT: 2, tele: 0, cool: 0, alert: 0, alertT: 0, reg: '', ph: 0, aliveAt: 0, home: { x: 0, z: 0 } });
+    /* ⚔️ 1.2.1: 모델이 준비되기 전에도 '적이 여기 있다'가 보이게 — 바닥 그림자 링(항상) */
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(GEO.ring, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.visible = false;
+    ring.renderOrder = 4;
+    scene.add(ring);
+    beasts.push({ on: false, ...m, ring, ringMat, hp: 1, max: 1, x: 0, z: 0, y: 0, sp: 1, dmg: 1, size: 1, name: '', em: '', key: '', guard: 0, dash: 0, atkT: 2, tele: 0, cool: 0, alert: 0, alertT: 0, reg: '', ph: 0, aliveAt: 0, home: { x: 0, z: 0 } });
   }
 
   /* ── 아이템 풀 (최대 6개) ── */
@@ -792,8 +799,9 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     if (!beasts_models) return null;
     try {
       const key = def.model || 'fox';
-      if (!beasts_models.ready.includes(key)) {
-        beasts_models.load(key).then(() => { if (s.on && !s.model) modelFor(s, def, boss); }).catch(() => { });
+      if (!beasts_models.has?.(key) && !beasts_models.ready.includes(key)) {
+        if (!beasts_models.isFailed?.(key)) beasts_models.load(key).then(() => { if (s.on && !s.model) modelFor(s, def, boss); }).catch(() => { });
+        if (s.g) s.g.visible = true;            // 로딩 동안은 실루엣을 보여 줘요
         return null;
       }
       if (s.model) { beasts_models.give(s.model); s.model = null; }
@@ -804,6 +812,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
         tint: boss ? (s.reg === 'citadel' ? 0x6a5a8a : s.reg === 'garden' ? 0xa8e8ff : s.reg === 'dusk' ? 0xffc070 : s.reg === 'snow' ? 0xdfeefc : undefined) : undefined,
       });
     } catch (e) { }
+    if (s.g) s.g.visible = !s.model;           // 진짜 모델이 서면 도형은 숨겨요
     return s.model;
   }
   const SPECIES_H = { fox: 0.7, boar: 0.95, deer: 1.15, elk: 1.6, rabbit: 0.45, frog: 0.5, heron: 1.0, owl: 0.55, troll: 2.3 };
@@ -831,10 +840,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     s.dmg = def.dmg; s.sp = def.sp; s.size = def.size;
     s.x = bx; s.z = bz; s.y = gY(bx, bz); s.home.x = bx; s.home.z = bz;
     s.guard = 0; s.dash = 0; s.atkT = rnd(2, 5); s.tele = 0; s.cool = rnd(1, 2.5); s.alert = 0; s.alertT = 0; s.ph = rnd(0, TAU); s.aliveAt = performance.now();
-    s.g.visible = false;                     // 가짜 도형은 쓰지 않아요 — 진짜 모델을 세웁니다
     s.g.position.set(bx, s.y, bz);
+    s.g.scale.setScalar(Math.max(0.6, s.size || 1));
+    s.g.rotation.y = Math.atan2(p.x - bx, p.z - bz);
     s.bodyMat?.color?.setHex(def.col || 0xffffff);
-    modelFor(s, def, isBoss);
+    if (s.ringMat) s.ringMat.color.setHex(isBoss ? 0xff7a9a : 0xffd9a0);
+    s.g.visible = true;                        // 모델이 오기 전까지는 실루엣(로딩 즉시 3D로 교체)
+    modelFor(s, def, isBoss);                  // → 성공하면 여기서 s.g.visible=false
     if (isBoss) {
       state.regionBoss = s;
       emit('bossSpawn', { name: s.name, em: s.em, region: reg.id, hp: s.max, max: s.max, line: reg.boss?.line || '' });
@@ -845,6 +857,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   function killBeast(b) {
     if (!b.on) return;
     b.on = false; b.g.visible = false;
+    if (b.ring) b.ring.visible = false;
     if (b.model) { beasts_models?.give(b.model); b.model = null; }
     stats.kills++; stats.totalKills++;
     const reg = regions.find((r) => r.id === b.reg) || regions[0];
@@ -1161,13 +1174,14 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     for (const b of beasts) {
       if (!b.on) continue;
       // 내가 있는(가장 가까운) 마을이 아니면 계산도 그리기도 하지 않아요
-      if ((here && b.reg !== here) || b.reg !== reg) { b.on = false; b.g.visible = false; if (b.model) { beasts_models?.give(b.model); b.model = null; } continue; }
+      if ((here && b.reg !== here) || b.reg !== reg) { b.on = false; b.g.visible = false; if (b.ring) b.ring.visible = false; if (b.model) { beasts_models?.give(b.model); b.model = null; } continue; }
       live++;
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       // 결투장 집중 모드: 필드 요괴는 잠시 숨겨요(대결 상대·보스만 남김)
-      if (state.arena && !b.boss) { if (b.model) b.model.holder.visible = false; continue; }
-      if (d > 50) { b.g.visible = false; if (b.model) b.model.holder.visible = false; continue; }
-      b.g.visible = false;
+      if (state.arena && !b.boss) { if (b.model) b.model.holder.visible = false; b.g.visible = false; if (b.ring) b.ring.visible = false; continue; }
+      if (d > 50) { b.g.visible = false; if (b.ring) b.ring.visible = false; if (b.model) b.model.holder.visible = false; continue; }
+      b.g.visible = !b.model;               // 진짜 모델이 없을 때만 실루엣
+      b.g.scale.setScalar(Math.max(0.6, b.size || 1));
       b.ph += dt;
       const near = d < 20;
       if (near && !b.alert) { b.alert = 1; b.alertT = 1.4; if (b.mark) b.mark.visible = true; }
@@ -1195,6 +1209,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       b.y = gy;
       b.g.position.set(b.x, gy + Math.abs(Math.sin(b.ph * 6)) * 0.08, b.z);
       b.g.rotation.y = Math.atan2(p.x - b.x, p.z - b.z);
+      if (b.ring) {
+        b.ring.visible = true;
+        b.ring.position.set(b.x, gy + 0.035, b.z);
+        const rs = (b.boss ? 2.3 : 1.15) * (b.size || 1) * (1 + Math.sin(b.ph * 3) * 0.05);
+        b.ring.scale.set(rs, rs, 1);
+        b.ringMat.opacity = b.boss ? 0.42 : 0.3;
+      }
       if (b.model) {
         const moving = Math.abs(vx) + Math.abs(vz) > 0.2;
         const want = b.dash > 0 || (near && d < 12) ? 'run' : moving ? 'walk' : 'idle';
@@ -1231,12 +1252,15 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     state.arena = !!on;
     if (on) {
       for (const r of regions) { if (r.group.visible) { r.__av = true; r.group.visible = false; } }
-      for (const b of beasts) if (b.on && !b.boss) { if (b.model) b.model.holder.visible = false; b.g.visible = false; }
+      for (const b of beasts) if (b.on && !b.boss) { if (b.model) b.model.holder.visible = false; b.g.visible = false; if (b.ring) b.ring.visible = false; }
       for (const it of items) if (it.on) { it.__av = true; it.g.visible = false; }
       if (regions.signGroup) regions.signGroup.visible = false;
     } else {
       for (const r of regions) if (r.__av) { r.group.visible = true; r.__av = false; }
-      for (const b of beasts) if (b.on && b.model) b.model.holder.visible = true;
+      for (const b of beasts) if (b.on) {
+        if (b.model) b.model.holder.visible = true;
+        if (b.ring) b.ring.visible = true;
+      }
       for (const it of items) if (it.on && it.__av) { it.g.visible = true; it.__av = false; }
       if (regions.signGroup) regions.signGroup.visible = true;
     }
