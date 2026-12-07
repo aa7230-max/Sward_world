@@ -9,6 +9,8 @@
 
    이 파일은 게임 원본(main.js)을 건드리지 않고, hands.js가 넘겨준 손잡이(lab·S)만 읽어요. */
 
+import { createFoeCharacters } from './characters.js';
+
 const SIG_DEFAULT = 'https://si-character-server.seacat.workers.dev';
 const INVITE_FALLBACK = 'https://aa7230-max.github.io/Sward_world/';
 const STEP_MS = 50;             // 20Hz 상태 전송
@@ -37,9 +39,10 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
   const P = {
     on: false, role: '', code: '', st: 'idle',
     pc: null, dc: null, poll: 0, tick: 0, pingT: 0, ping: 0, pingAt: 0,
-    me: { hp: HP_MAX }, opp: { hp: HP_MAX, name: '', char: 'grum', ward: false, castAt: 0 },
+    me: { hp: HP_MAX }, opp: { hp: HP_MAX, name: '', char: 'grum', ward: false, castAt: 0, flying: false, sitting: false, speed: 0, seenAt: 0 },
     buf: [], seq: 0, lastHitAt: 0, lastParryAt: 0, ended: '', againAt: 0,
     avatar: null, ring: null, proj: [], raf: 0, started: 0, last: 0, sentHp: -1,
+    foe: { actor: null, key: '', pending: false },
   };
 
   /* ───────────── 바깥과의 쪽지 (Worker) ───────────── */
@@ -276,6 +279,9 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
         if (Number.isFinite(m.hp)) { P.opp.hp = clamp(m.hp, 0, HP_MAX); }
         P.opp.ward = !!m.g;
         if (Number.isFinite(m.yaw)) P.opp.yaw = m.yaw;
+        // 상대의 몸 상태(날기·앉기)도 VRM 자세에 그대로 써요 — 옛 판이 안 보내면 false로 둬요
+        P.opp.flying = !!m.f;
+        P.opp.sitting = !!m.si;
         paintHp();
         checkWin();
         break;
@@ -310,8 +316,17 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
     const x = +p[0], y = +p[1], z = +p[2];
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     const b = P.buf;
-    b.push({ at: now(), x, y: Number.isFinite(y) ? y : 0, z, yaw: Number.isFinite(m.yaw) ? m.yaw : (P.opp.yaw || 0) });
+    const prev = b[b.length - 1];
+    const at = now();
+    b.push({ at, x, y: Number.isFinite(y) ? y : 0, z, yaw: Number.isFinite(m.yaw) ? m.yaw : (P.opp.yaw || 0) });
     if (b.length > 8) b.shift();
+    // 걷기·뛰기 애니메이션용 속도: 표본 사이 거리로 재고 부드럽게 이어요
+    if (prev) {
+      const sec = Math.max(0.02, (at - prev.at) / 1000);
+      const v = Math.min(12, Math.hypot(x - prev.x, z - prev.z) / sec);
+      P.opp.speed += (v - P.opp.speed) * 0.5;
+    }
+    P.opp.seenAt = at;
   }
 
   function incomingCast(m) {
@@ -403,7 +418,7 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
       if (!P.on) return;
       const my = mePos();
       const ward = !!S().wardOn;
-      send({ t: 's', p: [+my.x.toFixed(2), +my.y.toFixed(2), +my.z.toFixed(2)], yaw: +(+my.yaw).toFixed(3), g: ward ? 1 : 0, hp: P.me.hp, c: myChar() });
+      send({ t: 's', p: [+my.x.toFixed(2), +my.y.toFixed(2), +my.z.toFixed(2)], yaw: +(+my.yaw).toFixed(3), g: ward ? 1 : 0, hp: P.me.hp, c: myChar(), f: S().fly ? 1 : 0, si: S().sit ? 1 : 0 });
       // 스킬 사건은 따로 — 발동 순간 즉시 보내야 이펙트가 늦지 않아요
       pumpEvents();
       const t = now();
@@ -486,7 +501,8 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), new THREE.MeshBasicMaterial({ color: look.glow, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03;
     g.add(torso, head, hair, armL, armR, legL, legR, sword, sh, ward, ring);
-    g.userData = { torso, head, armL, armR, legL, legR, sword, ward, ring, look, phase: 0 };
+    g.userData = { torso, head, armL, armR, legL, legR, sword, ward, ring, look, phase: 0,
+      fallback: [torso, head, hair, armL, armR, legL, legR, sword], fallbackOn: true };
     scene.add(g);
     // 이름표(한 번만 만드는 작은 그림)
     try {
@@ -504,8 +520,53 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
     P.buf.length = 0;
     const my = lab?.walker?.feet;
     if (my) g.position.set(my.x + 1.6, my.y, my.z + 1.6);
+    // 경량 몸은 VRM이 도착할 때까지의 임시배우예요. 바로 실제 VRM을 불러요.
+    makeFoeActor();
+  }
+
+  /* ───────────── 상대 실제 VRM(구름·워터) / 기본 마법사 ───────────── */
+  function makeFoeActor() {
+    const F = P.foe;
+    const char = P.opp.char;
+    // 마법사는 VRM이 없어 경량 몸을 그대로 써요. 구름·워터는 실제 VRM을 불러와요.
+    if (!THREE || !scene || char === 'wizard' || !CHAR_LOOK[char]) { dropFoeActor(); return; }
+    if (F.actor && F.key === char) return;
+    dropFoeActor();
+    F.key = char; F.pending = true;
+    try {
+      const actor = createFoeCharacters({ THREE, scene });
+      F.actor = actor;
+      actor.select(char).then((ok) => {
+        if (F.actor !== actor) return;           // 그사이 캐릭터를 바꿨거나 대전이 끝났어요
+        F.pending = false;
+        setFallback(!ok);                        // 로드 성공하면 경량 몸을 숨겨요
+        if (!ok) { F.actor = null; F.key = ''; actor.dispose(); return; }
+        // 원점에 한 프레임 보였다가 튀지 않게, 지금 자리로 옮겨 두고 시작해요
+        try { const r = actor.root; if (r && P.avatar) { r.position.copy(P.avatar.position); r.rotation.y = P.avatar.rotation.y; } } catch (e) { }
+      }).catch(() => {
+        if (F.actor !== actor) return;
+        F.pending = false; F.actor = null; F.key = '';
+        try { actor.dispose(); } catch (e) { }
+        setFallback(true);
+      });
+    } catch (e) { F.pending = false; }
+  }
+  function dropFoeActor() {
+    const F = P.foe;
+    const a = F.actor;
+    F.actor = null; F.key = ''; F.pending = false;
+    if (a) { try { a.dispose(); } catch (e) { } }
+    setFallback(true);
+  }
+  function setFallback(on) {
+    const u = P.avatar?.userData;
+    if (!u || !u.fallback) return;
+    if (u.fallbackOn === !!on) return;
+    u.fallbackOn = !!on;
+    for (const m of u.fallback) m.visible = !!on;
   }
   function removeAvatar() {
+    dropFoeActor();
     if (!P.avatar) return;
     try { scene.remove(P.avatar); } catch (e) { }
     P.avatar.traverse?.((o) => { if (o.isMesh || o.isSprite) { try { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); } catch (e) { } } });
@@ -554,13 +615,30 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
     u.phase += dt * 7;
     const sw = moving ? Math.sin(u.phase) * 0.5 : 0;
     const cast = now() - P.opp.castAt < 420;
-    u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-    u.armR.rotation.x = cast ? -1.2 : -sw * 0.7;
-    u.armR.rotation.z = cast ? 0.1 : -0.22;
-    u.armL.rotation.x = sw * 0.7;
-    u.sword.position.y = 1.12 + Math.sin(u.phase * 0.5) * 0.02;
+    if (u.fallbackOn) {                 // 경량 몸이 보일 때만 팔다리를 움직여요(VRM이 오면 숨김)
+      u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
+      u.armR.rotation.x = cast ? -1.2 : -sw * 0.7;
+      u.armR.rotation.z = cast ? 0.1 : -0.22;
+      u.armL.rotation.x = sw * 0.7;
+      u.sword.position.y = 1.12 + Math.sin(u.phase * 0.5) * 0.02;
+    }
     u.ward.visible = !!P.opp.ward;
     u.ring.material.opacity = 0.35 + Math.sin(now() / 420) * 0.15;
+    // 실제 VRM이 도착했으면 그 뼈에 같은 자세를 넘겨요 — 걷기·뛰기·날기·시전까지 VRM 모션으로.
+    const F = P.foe;
+    if (F.actor && F.actor.state.ready) {
+      const gy2 = lab?.world?.ground ? lab.world.ground(g.position.x, g.position.z) : g.position.y;
+      const air = g.position.y - gy2 > 0.35;
+      F.actor.update(dt, {
+        x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y,
+        speed: now() - P.opp.seenAt < 400 ? (P.opp.speed || 0) : 0,
+        grounded: !air && !P.opp.flying,
+        landed: 0, pitch: 0,
+        casting: now() - P.opp.castAt < 700,
+        sitting: !!P.opp.sitting, flying: !!P.opp.flying,
+        hidden: false,
+      });
+    }
     paintBolts(dt);
   }
 
@@ -640,6 +718,7 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
       st: P.st, role: P.role, code: P.code, link: P.code ? inviteLink(P.code) : '',
       me: Math.round(P.me.hp), opp: Math.round(P.opp.hp), oppName: P.opp.name, ping: P.ping,
       buf: P.buf.length, avatar: !!P.avatar, ended: P.ended, dc: P.dc ? P.dc.readyState : 'none',
+      oppChar: P.opp.char, foe: P.foe.actor ? P.foe.actor.state : null, foeSpeed: Math.round((P.opp.speed || 0) * 10) / 10,
     };
   }
 
