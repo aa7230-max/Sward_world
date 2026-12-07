@@ -9,6 +9,7 @@ const SHELL = [
   './manifest.webmanifest',
   './hands.js',
   './characters.js',
+  './petcloud.js',
   './village.js',
   './handworker.js',
   './version.json',

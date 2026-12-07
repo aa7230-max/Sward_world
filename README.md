@@ -31,6 +31,7 @@ VRM 모델(약 21MB)은 일부러 캐시하지 않아 폰 저장 공간을 조�
 | `index.html` | 화면·HUD·설정. three/three-vrm은 `vendor/`에서 상대 경로로 찾아요(importmap) |
 | `hands.js` | 손·얼굴 추적(MediaPipe, CDN), 스킬·결계·기도·합체기·펫·HUD |
 | `characters.js` | VRM 캐릭터(구름·워터) — `models/`에서 읽고, 앱 쪽 three와 같은 판을 씀 |
+| `petcloud.js` | 따라다니는 구름펫 — 앱 상단의 파란 큰머리 아바타를 3D로 옮긴 손 크기(0.26m) 모델 |
 | `village.js` | 마을·마물·스토리·보스 |
 | `handworker.js` | 손·얼굴 추론 일꾼(Worker) |
 | `assets/main.js` | 원본 Small Magic v2.2.1(esbuild 묶음) — 손대지 않음 |

@@ -16,6 +16,7 @@
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
 import { createCharacters } from './characters.js';
+import { createCloudPet } from './petcloud.js';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -2797,39 +2798,27 @@ function finishRank(done, idx) {
 }
 
 /* ───────────────────────── ☁️ 구름펫 ───────────────────────── */
+/* 손바닥만 한 파란 구름(앱 상단 아바타) — petcloud.js가 캐릭터 오른쪽 어깨 옆을 따라다녀요. */
+const PET_HEIGHT = 0.26;   // 캐릭터(1.62m)의 손 크기 남짓 — 화면을 가리지 않아요
 function makePet() {
-  if (S.pet.g || !S.lab || !S.THREE) return;
-  const THREE = S.THREE;
-  const g = new THREE.Group(); g.name = 'grum-pet';
-  const body = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xf2f6ff, emissive: 0x8ea6e8, emissiveIntensity: 0.28 }), 5);
-  const P = [[0, 0, 0, 0.42], [0.34, 0.05, 0.02, 0.29], [-0.32, 0.03, 0.06, 0.27], [0.1, 0.25, -0.04, 0.25], [-0.12, -0.18, 0.08, 0.22]];
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  P.forEach((p, i) => { m4.compose(v.set(p[0], p[1], p[2]), q, sc.setScalar(p[3])); body.setMatrixAt(i, m4); });
-  body.frustumCulled = false; g.add(body);
-  const eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(0.055, 6, 5), new THREE.MeshBasicMaterial({ color: 0x241b3a }), 2);
-  [[-0.13, 0.06, 0.36], [0.13, 0.06, 0.36]].forEach((p, i) => { m4.compose(v.set(p[0], p[1], p[2]), q, sc.setScalar(1)); eyes.setMatrixAt(i, m4); });
-  eyes.frustumCulled = false; g.add(eyes);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: FX.texSoft, color: 0xbfe0ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.scale.setScalar(2.3); g.add(glow);
-  S.lab.scene.add(g);
-  S.pet.g = g; S.pet.glow = glow;
+  if (S.pet.pet || !S.lab || !S.THREE) return;
+  const q = new URLSearchParams(location.search);
+  const vrmName = (q.get('petvrm') || '').replace(/[^a-z]/gi, '');
+  const pet = createCloudPet({
+    THREE: S.THREE, lab: S.lab, height: PET_HEIGHT,
+    vrmUrl: vrmName ? `./models/${vrmName}.vrm` : '',   // ?petvrm=grum / water 로 바꿔 볼 수 있어요
+  });
+  S.pet.pet = pet;
   S.pet.x = 0; S.pet.y = 0; S.pet.z = 0;
+  pet.load().then((g) => { if (g) { S.pet.g = g; pet.pop = 0.9; } });
 }
 function updatePet(dt) {
-  const p = S.pet, g = p.g; if (!g) return;
-  const w = S.lab?.walker; if (!w) return;
-  const yaw = w.yaw;
-  const bx = w.feet.x - Math.sin(yaw) * 1.35 + Math.cos(yaw) * 0.85;
-  const bz = w.feet.z - Math.cos(yaw) * 1.35 - Math.sin(yaw) * 0.85;
-  const by = w.feet.y + 1.75 + Math.sin(now() / 760) * 0.1;
-  const k = p.x ? Math.min(1, dt * 3.4) : 1;
-  p.x = lerp(p.x || bx, bx, k); p.y = lerp(p.y || by, by, k); p.z = lerp(p.z || bz, bz, k);
-  g.position.set(p.x, p.y, p.z);
-  g.rotation.y = yaw + Math.sin(now() / 1700) * 0.1;
+  const p = S.pet, pet = p.pet; if (!pet || !pet.ready) return;
+  pet.pop = p.pop;                       // 말풍선이 뜰 때 살짝 튀어요
+  pet.update(dt);
+  p.x = pet.x; p.y = pet.y; p.z = pet.z;
+  p.anchor = pet.anchor;
   p.pop = Math.max(0, (p.pop || 0) - dt * 2.2);
-  const s = 1 + p.pop * 0.22 + Math.sin(now() / 520) * 0.015;
-  g.scale.setScalar(s);
-  if (p.glow) p.glow.material.opacity = 0.24 + 0.12 * Math.sin(now() / 900) + p.pop * 0.3;
 }
 const PET_IDLE = ['결계석 조각을 모으면 마을이 밝아져', '무거운 기술은 쿨타임이 있어 · 기도로 당겨', '손등을 보이면 결계가 펴져', '두 손을 모으면 기도야', '락온 표적이 있으면 조준이 편해져'];
 function petSay(text, ms = 2600, force) {
@@ -2859,7 +2848,7 @@ function paintPet(t) {
   if (t - (p.bAt || 0) < 110) return;
   p.bAt = t;
   if (t > (p.hideAt || 0)) { el.classList.remove('on'); return; }
-  if (!projectPoint(p.x, p.y + 0.62, p.z)) { el.classList.remove('on'); return; }
+  if (!projectPoint(p.x, p.y + (p.anchor || 0.2), p.z)) { el.classList.remove('on'); return; }
   const x = clamp(S.proj.x, 70, innerWidth - 70), y = clamp(S.proj.y, 54, innerHeight - 16);
   el.style.transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0) translate(-50%, -100%)`;
 }
@@ -3401,7 +3390,8 @@ function dispose() {
       m.geometry?.dispose?.(); m.material?.map?.dispose?.(); m.material?.dispose?.();
     }
     for (const m of [S.prayer.orb, S.prayer.ring]) { if (m) { S.lab?.scene?.remove(m); m.geometry?.dispose?.(); m.material?.dispose?.(); } }
-    if (S.pet.g) { S.lab?.scene?.remove(S.pet.g); S.pet.g.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); S.pet.g = null; }
+    try { S.pet.pet?.dispose?.(); } catch (e) { }
+    if (S.pet.g) { S.lab?.scene?.remove(S.pet.g); S.pet.g = null; }
     FX.tex?.dispose?.(); FX.texSoft?.dispose?.(); FX.texSlash?.dispose?.();
   } catch (e) { }
   try {
