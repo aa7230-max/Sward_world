@@ -2082,6 +2082,23 @@ function frame() {
     if (S.advUI) { try { S.advUI.tick(dt); } catch (e) { } }
     try { moveGuard(dt, t); } catch (e) { }
     if (t - (S.regionAt || 0) > 260) { S.regionAt = t; paintRegion(); paintDash(); }
+    // 게임 자체 렌더 루프가 어떤 이유로 멈춘 기기(백그라운드 복귀·구형 WebView)에서는
+    // 우리 루프가 한 프레임을 대신 그려 화면이 검게 남지 않게 해요. (살아 있으면 끼어들지 않음)
+    try {
+      const r = S.lab?.renderer;
+      if (r) {
+        if (S.fb === undefined) { S.fb = false; S.fbAt = t; S.fbFrame = r.info.render.frame; }
+        else if (t - S.fbAt > 2600) {
+          const grew = r.info.render.frame - S.fbFrame;
+          S.fb = grew < 8;
+          S.fbAt = t; S.fbFrame = r.info.render.frame;
+        }
+        if (S.fb) {
+          try { S.lab.step?.(dt, 1); } catch (e) { }
+          try { S.lab.post?.render?.(S.lab.scene, S.lab.camera, null, 0); } catch (e) { }
+        }
+      }
+    } catch (e) { }
     if (t - (S.storyAt || 0) > 150) { S.storyAt = t; paintStory(); paintFoes(); }
     paintNpc();
     if (t - (S.windAt || 0) > 220) {
