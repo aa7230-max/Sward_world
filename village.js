@@ -992,9 +992,14 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   }
 
   /* ───────────── 매 프레임 ───────────── */
-  let t = 0, threatT = 0;
+  let t = 0, threatT = 0, visT = 0;
   function update(dt) {
     t += dt;
+    // 🚀 마을 컬링(v1.1.1): 홈 마을에서 멀어졌으면(62m 밖) 그리지도, 계산도 하지 않아요.
+    //    예전엔 다른 마을로 떠나도 주민·펌·마물·블록 물리를 매 프레임 다 돌렸어요.
+    visT += dt;
+    if (visT > 0.25) { visT = 0; refreshVisible(); }
+    if (!group.visible) return;
     step(dt);
 
     // 펫: 목장 안을 어슬렁, 놀라면 잠깐 달아나요
@@ -1140,12 +1145,18 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   }
 
   /* ───────────── 자세/디테일 ───────────── */
+  function refreshVisible() {
+    const feet = world.walker?.feet;
+    const dist = feet ? Math.hypot(feet.x - cx, feet.z - cz) : 0;
+    const lim = state.level >= 3 ? 48 : 62;
+    const on = dist < lim;
+    if (group.visible !== on) group.visible = on;
+    return on;
+  }
   function setDetail(level) {
     state.level = level;
     // 50~60m 밖 마을은 그리지도 계산하지도 않아요 (다른 마을로 떠나면 드로우콜 0)
-    const feet = world.walker?.feet;
-    const dist = feet ? Math.hypot(feet.x - cx, feet.z - cz) : 0;
-    group.visible = dist < (level >= 3 ? 48 : 62);
+    refreshVisible();
   }
 
   function nearest(x, z, maxR) {

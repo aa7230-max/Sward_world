@@ -882,6 +882,7 @@
         <div class="sec">세계</div>
         <div class="row">
           <button data-mode="weather"><span>🌤️</span><small id="hm-w-label">맑음</small></button>
+          <button data-mode="sound" id="hm-btn-sound" class="on"><span id="hm-sound-ic">🔊</span><small id="hm-sound-label">소리 켜짐</small></button>
           <button data-mode="face"><span>👁️</span><small id="hm-face-label">얼굴 끔</small></button>
           <button data-mode="story"><span>📜</span><small>장</small></button>
         </div>
@@ -915,7 +916,7 @@
         <div class="row">
           <button class="wide quit" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver">소드 월드 <b>v1.1.0</b></div>
+        <div id="hm-ver">소드 월드 <b>v1.1.1</b></div>
       </div>
 
       <div id="hm-npc"><b id="hm-npc-name">마을 장로</b><span id="hm-npc-line"></span></div>
@@ -1091,7 +1092,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.1.0';
+        const CLIENT_VERSION = '1.1.1';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1178,7 +1179,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.1.0"></script>
+    <script type="module" src="hands.js?v=1.1.1"></script>
     <script type="module" src="assets/main.js"></script>
   </body>
 </html>

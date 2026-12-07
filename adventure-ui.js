@@ -7,7 +7,7 @@
    · HIT / GUARD / MISS 숫자 팝업과 진동 — 적중 순간에만 울려요.
    DOM은 처음 한 번만 만들고, 이후에는 글자·클래스만 바꿔요(가벼움). */
 
-import { SKILLS, UNLOCK_HINT, SLOT_NUM } from './skills.js?v=1.1.0';
+import { SKILLS, UNLOCK_HINT, SLOT_NUM } from './skills.js?v=1.1.1';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

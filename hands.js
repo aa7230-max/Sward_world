@@ -15,12 +15,12 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.1.0';
-import { createCloudPet } from './petcloud.js?v=1.1.0';
-import { mountPvp } from './pvp.js?v=1.1.0';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.1.0';
-import { createRealms } from './realms.js?v=1.1.0';
-import { mountAdventureUI } from './adventure-ui.js?v=1.1.0';
+import { createCharacters } from './characters.js?v=1.1.1';
+import { createCloudPet } from './petcloud.js?v=1.1.1';
+import { mountPvp } from './pvp.js?v=1.1.1';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.1.1';
+import { createRealms } from './realms.js?v=1.1.1';
+import { mountAdventureUI } from './adventure-ui.js?v=1.1.1';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -56,7 +56,7 @@ const SPELLS = SKILLS;
 const IDX = Object.fromEntries(SPELLS.map((s, i) => [s.key, i]));
 const CHAR_KR = { grum: '☁️ 구름', water: '💧 워터', wizard: '🧙 마법사' };
 const Q_KR = ['자동', '부드럽게', '선명하게'];
-const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', flip: 'sword.fliphand' };
+const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', flip: 'sword.fliphand', sound: 'sword.sound' };
 
 /* 스킬마다 다른 쿨타임 — 도서(skills.js)에 적힌 값을 쓰고, 없으면 기본값 */
 const CD_OF = Object.fromEntries(SPELLS.map((s) => [s.key, s.cd]));
@@ -67,10 +67,55 @@ const VIB = {
   explosion: [26, 34, 30], singularity: [30, 52, 24, 52, 40], tornado: [13, 24, 13], time: [10, 26, 10], cleave: [12, 22],
 };
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-// 화면 배율 상한: 태블릿(장축 1280px 이상)에서도 드로잉 버퍼가 1100~1280px을 넘지 않게 잡아요.
-// (2560×1600 패드가 DPR 2로 그리면 GPU 부하가 4배 — 이 캡 하나로 1/3~1/4로 줄어요)
-const RENDER_CAP = { ultra: 1100, normal: 1280 };
-const DPR_MAX = 1.0;
+// 화면 배율 상한 — v1.1.1 초경량: 장축 760px · DPR 0.75 를 넘지 않게 잡아요.
+// (패드·폴드의 2200×1800 화면을 DPR 2로 그리면 픽셀이 4배 → 이 캡으로 1/3~1/4로 줄입니다.
+//  필레이트가 병목인 기기에서 프레임이 확 오르는 지점이에요. '일반'은 1024px/1.0.)
+const RENDER_CAP = { ultra: 760, normal: 1024 };
+const DPR_MAX = 0.75;          // 초경량에서도 이 위로는 올리지 않아요 (0.65~0.75 대)
+
+/* 🔊 소리 켜기/끄기 — 효과음(Sfx)과 게임 원본 소리를 한 번에 다뤄요.
+   게임 원본의 소리 엔진은 `window.lab.sound` 로 안 잡혀요(원본이 만든 직후에 변수를 채우지 못해요).
+   그래서 AudioContext 를 만드는 순간을 우리가 기억해 두었다가, 끌 땐 통째로 suspend() 해요 —
+   지직거림·발음 수를 줄이는 데도 도움이 되고, 화면·프레임은 그대로예요. */
+const AC_ALL = [];
+let SOUND_ON = true;                  // applySound 가 동기화해요 (모듈 초기에는 S 가 아직 없어요)
+function rememberAudioContexts() {
+  try {
+    const Orig = window.AudioContext || window.webkitAudioContext;
+    if (!Orig || Orig.__swordWrapped) return;
+    const Wrapped = function (...a) {
+      const c = new Orig(...a);
+      try { AC_ALL.push(c); if (!SOUND_ON) c.suspend().catch(() => { }); } catch (e) { }
+      return c;
+    };
+    Wrapped.prototype = Orig.prototype;
+    try { Object.setPrototypeOf(Wrapped, Orig); } catch (e) { }
+    Wrapped.__swordWrapped = true;
+    window.AudioContext = Wrapped;
+    if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+  } catch (e) { }
+}
+rememberAudioContexts();
+
+function applySound(on, quiet) {
+  S.soundOn = !!on;
+  SOUND_ON = S.soundOn;
+  try { Sfx.setMuted(!S.soundOn); } catch (e) { }
+  try { if (S.lab?.sound) S.lab.sound.quiet = !S.soundOn; } catch (e) { }
+  // 게임 원본 오디오(TA 엔진·음악 엘리먼트)도 함께
+  for (const c of AC_ALL) { try { if (S.soundOn) c.resume().catch(() => { }); else c.suspend().catch(() => { }); } catch (e) { } }
+  try { if (S.lab?.music) S.lab.music.quiet = !S.soundOn; } catch (e) { }
+  try { localStorage.setItem(LS.sound, S.soundOn ? '1' : '0'); } catch (e) { }
+  const b = $('hm-btn-sound'), lb = $('hm-sound-label');
+  if (b) b.classList.toggle('on', S.soundOn);
+  if (lb) lb.textContent = S.soundOn ? '소리 켜짐' : '소리 꺼짐';
+  const ic = $('hm-sound-ic'); if (ic) ic.textContent = S.soundOn ? '🔊' : '🔇';
+  if (!quiet) {
+    if (S.soundOn) { try { Sfx.wake(); Sfx.chime(); } catch (e) { } }
+    toast(S.soundOn ? '🔊 소리를 켰어요' : '🔇 소리를 껐어요 · 영상은 그대로예요', 1400);
+  }
+  return S.soundOn;
+}
 
 // 스킬 칸 8개: 0~3 = 오른손(1~4번), 4~7 = 왼손(6~9번). 5번(엄지)은 결계 자리예요.
 const HAND_KR = { Right: '오른손', Left: '왼손' };
@@ -99,12 +144,14 @@ const S = {
   castHold: false, releaseFrames: 0, capOn: false, range: 11, rangeMul: 1,
   wardOn: false, wardSide: '', wardK: 0, wardRipple: 0, wardOffAt: 0,
   // 화면·품질
-  fps: 60, fpsN: 0, fpsAt: now(), frameMs: 16, qMode: 0, level: 0, dpr: 0.95, dprMin: 0.65, dprCap: 0.95,
-  dprCap: 0.9, dprMin: 0.6, slowAt: 0, fastAt: 0, shadowOn: true, particleCap: 900, far: 6000,
+  fps: 60, fpsN: 0, fpsAt: now(), frameMs: 16, qMode: 0, level: 0, dpr: 0.72, dprMin: 0.55,
+  dprCap: 0.75, slowAt: 0, fastAt: 0, shadowOn: false, particleCap: 260, far: 3200,
+  dyn: 1, dynAt: 0, dynUpAt: 0,
   // 수호
   peace: 100, kills: 0, combo: 0, comboAt: 0, lastKills: 0, threatT: 0,
   // 기타
   debug: false, help: false, menu: false, palSlot: -1, playing: false, started: 0, disposed: false, charThird: false,
+  soundOn: true,
   logs: [], toastTimer: 0, comboTimer: 0, v3: null, v3b: null, dir: null, aimRaw: null,
   proj: { x: 0, y: 0, on: false }, lock: { on: false, x: 0, y: 0, z: 0, t: 0 }, ilSet: false,
   fpsAvg: 16, camAutoTried: false, handLostAt: 0,
@@ -160,25 +207,79 @@ function vibSkill(key, power) {
   buzz(pat);
 }
 
-/* ───────────────────────── 소리(코드로 만드는 짧은 소리, 파일 없음) ───────────────────────── */
+/* ───────────────────────── 소리(코드로 만드는 짧은 소리, 파일 없음) ─────────────────────────
+   v1.1.1 — '지직거림'의 원인을 걷어냈어요.
+   ① 예전엔 AudioContext 를 기본값(latencyHint 'interactive', 아주 짧은 버퍼)으로 열었어요.
+      손 추론·셰이더 컴파일로 메인 스레드가 50~200ms 밀리면 오디오 버퍼가 모자라 ✂ 끊기고 지직거렸어요.
+      → 'playback'(큰 버퍼)으로 열어 여유를 두고, 샘플레이트도 기기 기본값을 그대로 써요(48k 강제 변환 ✂).
+   ② 소리마다 new AudioBuffer(수천 샘플)를 만들어 그 자리에서 Math.random 으로 채웠어요 → 타격 순간 GC 렉.
+      → 백색소음 버퍼 하나를 처음에 만들어 계속 재사용해요.
+   ③ 오실레이터·게인을 만들기만 하고 disconnect 하지 않았고, 동시 발음 수 제한이 없었어요.
+      → 동시 4개 상한(가장 오래된 것 stop) + 끝나면 onended 로 스스로 선을 끊어요.
+   ④ 소리마다 setInterval/resume 를 반복 호출했어요 → 400ms 에 한 번만 resume 해요. */
 const Sfx = (() => {
-  let ac = null, master = null, down = false;
+  let ac = null, master = null, down = false, muted = false, resumeAt = 0, noiseBuf = null;
+  const MAX_VOICES = 4;
+  const voices = [];                                  // 지금 울리는 소리 { src, gain }
+
   const ctx = () => {
-    if (down) return null;
+    if (down || muted) return null;
     try {
       if (!ac) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) { down = true; return null; }
-        ac = new AC();
-        master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+        try { ac = new AC({ latencyHint: 'playback' }); } catch (e) { ac = new AC(); }
+        master = ac.createGain();
+        master.gain.value = 0.5;
+        // 출력이 넘치면(동시에 여러 소리) 잘려서 지직거려요 — 소리 전체를 살짝 눌러 두는 리미터
+        const comp = ac.createDynamicsCompressor();
+        try {
+          comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 6;
+          comp.attack.value = 0.003; comp.release.value = 0.18;
+        } catch (e) { }
+        master.connect(comp); comp.connect(ac.destination);
       }
-      if (ac.state === 'suspended') ac.resume().catch(() => { });
+      if (ac.state === 'suspended' && now() - resumeAt > 400) {
+        resumeAt = now();
+        ac.resume().catch(() => { });
+      }
       return ac;
     } catch (e) { down = true; return null; }
   };
-  function blip(f, f2, dur, vol, type) {
+
+  /* 동시 발음 수 상한 — 넘치면 가장 오래된 소리를 끊어요(쌓이면 지직 + 렉) */
+  function trim() {
+    while (voices.length >= MAX_VOICES) {
+      const v = voices.shift();
+      try { v.src.stop(); } catch (e) { }
+      try { v.src.disconnect(); } catch (e) { }
+      try { v.gain.disconnect(); } catch (e) { }
+    }
+  }
+  function track(src, gain) {
+    const v = { src, gain };
+    voices.push(v);
+    src.onended = () => {
+      const i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1);
+      try { src.disconnect(); } catch (e) { }
+      try { gain.disconnect(); } catch (e) { }
+    };
+    return v;
+  }
+  /* 1초짜리 백색소음 버퍼 하나 — 매번 만들지 않아요 */
+  function noiseSrc(a) {
+    if (!noiseBuf) {
+      const n = Math.max(1, Math.floor(a.sampleRate));
+      noiseBuf = a.createBuffer(1, n, a.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = a.createBufferSource(); src.buffer = noiseBuf; return src;
+  }
+  function blip(f, f2, dur, vol, type, at = 0) {
     const a = ctx(); if (!a) return;
-    const t0 = a.currentTime;
+    trim();
+    const t0 = a.currentTime + at;
     const o = a.createOscillator(), g = a.createGain();
     o.type = type || 'sine';
     o.frequency.setValueAtTime(f, t0);
@@ -187,26 +288,39 @@ const Sfx = (() => {
     g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g); g.connect(master);
+    track(o, g);
     o.start(t0); o.stop(t0 + dur + 0.02);
   }
-  function noise(dur, vol, freq) {
+  function noise(dur, vol, freq, at = 0) {
     const a = ctx(); if (!a) return;
-    const n = Math.max(1, Math.floor(a.sampleRate * dur));
-    const buf = a.createBuffer(1, n, a.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-    const src = a.createBufferSource(); src.buffer = buf;
+    trim();
+    const t0 = a.currentTime + at;
+    const src = noiseSrc(a);
     const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq || 1800; bp.Q.value = 0.8;
-    const g = a.createGain(); g.gain.value = vol;
+    const g = a.createGain();
+    // 소리마다 버퍼를 만들지 않고, 버퍼 앞부분만 잘라 게인으로 감쇠를 만들어요
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(bp); bp.connect(g); g.connect(master);
-    src.start();
+    track(src, g);
+    src.start(t0, Math.random() * 0.4);
+    src.stop(t0 + dur + 0.02);
   }
   return {
     wake() { ctx(); },
-    thump(power) { blip(120 - 30 * power, 46, 0.22 + 0.12 * power, 0.28, 'sine'); noise(0.09, 0.10, 700); },
-    slash() { noise(0.14, 0.13, 3200); blip(900, 320, 0.12, 0.05, 'triangle'); },
+    get count() { return voices.length; },
+    get muted() { return muted; },
+    setMuted(on) {
+      muted = !!on;
+      for (const v of voices.splice(0)) {
+        try { v.src.stop(); v.src.disconnect(); v.gain.disconnect(); } catch (e) { }
+      }
+      if (master) { try { master.gain.value = muted ? 0 : 0.5; } catch (e) { } }
+    },
+    thump(power) { blip(120 - 30 * power, 46, 0.22 + 0.12 * power, 0.26, 'sine'); noise(0.09, 0.09, 700); },
+    slash() { noise(0.14, 0.12, 3200); blip(900, 320, 0.12, 0.05, 'triangle'); },
     hit() { blip(320, 120, 0.10, 0.07, 'square'); },
-    chime() { blip(660, 990, 0.16, 0.06, 'sine'); setTimeout(() => blip(990, 1320, 0.18, 0.05, 'sine'), 90); },
+    chime() { blip(660, 990, 0.16, 0.06, 'sine'); blip(990, 1320, 0.18, 0.05, 'sine', 0.09); },
     boss() { blip(70, 54, 0.7, 0.16, 'sawtooth'); noise(0.5, 0.06, 300); },
   };
 })();
@@ -259,6 +373,8 @@ function loadPrefs() {
     else S.ultra = Math.max(screen.width, screen.height) >= 900 || (devicePixelRatio || 1) >= 2;
   } catch (e) { }
   try { const f = localStorage.getItem(LS.flip); if (f === '0') S.flipHand = false; else if (f === '1') S.flipHand = true; } catch (e) { }
+  // 🔊 소리 — 기본은 켬. 끄면 우리 효과음(Sfx)과 게임 원본 소리를 함께 음소거해요.
+  try { if (localStorage.getItem(LS.sound) === '0') S.soundOn = false; } catch (e) { }
   // 정밀 스캔 결과(기준 얼굴 위치·기준 손 크기) — 기기를 바꾸면 설정에서 다시 스캔해요
   try {
     const c = JSON.parse(localStorage.getItem(LS.cal) || 'null');
@@ -1456,7 +1572,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.1.0', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.1.1', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -1915,7 +2031,7 @@ function setFly(on) {
 }
 
 /* ───────────────────────── 품질 (FPS 자동) ───────────────────────── */
-/** 화면 드로잉 버퍼를 장축 RENDER_CAP(1100/1280)px으로 캡 — 태블릿 GPU 부하의 핵심 */
+/** 화면 드로잉 버퍼를 장축 RENDER_CAP(초경량 760 / 일반 1024)px으로 캡 — 패드·폴드 GPU 부하의 핵심 */
 let fitBusy = false;
 function fitRenderSize(log) {
   const r = S.lab?.renderer, c = r?.domElement;
@@ -1926,13 +2042,13 @@ function fitRenderSize(log) {
     const ch = Math.max(1, c.clientHeight || innerHeight || 1);
     const long = Math.max(cw, ch);
     const cap = S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal;
-    const dprMax = S.ultra ? 0.9 : 1.0;
+    const dprMax = S.ultra ? DPR_MAX : 1.0;          // 초경량 0.75 · 일반 1.0
     let pr = Math.min(devicePixelRatio || 1, dprMax, cap / long, DPR_MAX);
     // 자동 품질이 단계를 내리면 그만큼 더 낮춰요 (캡 안에서만)
     if (S.qMode === 0) pr = Math.max(S.dprMin, pr * [1, 0.92, 0.86, 0.8, 0.75][clamp(S.level, 0, 4)]);
-    // 📱 동적 해상도: 폰이 버벅이면 0.6배까지 스스로 낮춰 프레임을 지켜요
-    pr *= clamp(S.dyn || 1, 0.62, 1);
-    pr = Math.max(0.5, Math.min(pr, 1));
+    // 📱 동적 해상도: 폰이 버벅이면 0.7배까지 스스로 낮춰 프레임을 지켜요
+    pr *= clamp(S.dyn || 1, 0.7, 1);
+    pr = Math.max(0.45, Math.min(pr, dprMax));
     if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
     r.setSize(cw, ch, false);
     S.dpr = pr;
@@ -1941,41 +2057,43 @@ function fitRenderSize(log) {
   } catch (e) { } finally { fitBusy = false; }
 }
 
+/** 그림자 맵은 어떤 설정에서도 끄습니다 — v1.1.1 초경량.
+    (실시간 그림자 한 장에 지형 80만 삼각형이 한 번 더 그려졌고, 첫 셰이더 컴파일도 그만큼 늦었어요.) */
+function killShadows(r) {
+  if (!r) return false;
+  let did = false;
+  try {
+    if (r.shadowMap && r.shadowMap.enabled) {
+      r.shadowMap.enabled = false;
+      r.shadowMap.autoUpdate = false;
+      r.shadowMap.needsUpdate = false;
+      did = true;
+    }
+  } catch (e) { }
+  S.shadowOn = false;
+  return did;
+}
+
 function setUltra(on) {
   S.ultra = !!on;
   S.level = 0;
   applyQuality(true);
   const b = document.querySelector('#hm-menu [data-mode="ultra"]');
-  toast(S.ultra ? '⚡ 초경량 · 패드에서도 가볍게 (해상도 캡 · 그림자 끔 · 손 15fps)' : '✨ 일반 · 그림자와 해상도를 조금 더', 2100);
+  toast(S.ultra ? '⚡ 초경량 · 해상도 760px · 그림자 끔 · 동시 소리 4개' : '✨ 일반 · 해상도와 그림자를 조금 더', 2100);
   log(S.ultra ? '초경량 켬' : '일반 화질');
 }
 
 function applyQuality(force) {
   const r = S.lab?.renderer; if (!r) return;
   fitRenderSize(force ? null : null);
-  // 그림자: 실시간 그림자 맵은 끄고, 발밑 가짜 타원 그림자만 둬요(기본). '선명하게'만 진짜 그림자.
-  const wantShadow = !S.ultra && S.qMode === 2;
-  if (r.shadowMap && r.shadowMap.enabled !== wantShadow) {
-    r.shadowMap.enabled = wantShadow;
-    r.shadowMap.needsUpdate = true;
-  }
-  S.shadowOn = wantShadow;
-  if (wantShadow && !S.shadowShrunk) {
-    S.lab.scene?.traverse?.((o) => {
-      if (o.isDirectionalLight && o.castShadow && o.shadow && o.shadow.mapSize.x > 1024) {
-        o.shadow.mapSize.set(1024, 1024);
-        o.shadow.map?.dispose?.();
-        o.shadow.map = null;
-      }
-    });
-    S.shadowShrunk = true;
-  }
-  // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한)
-  S.particleCap = S.ultra ? [420, 380, 340, 300, 260][clamp(S.level, 0, 4)] : [900, 760, 620, 480, 380][clamp(S.level, 0, 4)];
+  // 그림자 맵은 항상 꺼요(발밑 가짜 타원 그림자만 사용) — 초경량·일반 모두
+  killShadows(r);
+  // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한) — v1.1.1에서 대폭 낮춤
+  S.particleCap = S.ultra ? [180, 160, 140, 120, 100][clamp(S.level, 0, 4)] : [420, 380, 340, 300, 260][clamp(S.level, 0, 4)];
   // 손 추론 간격: 화면 그리기(60fps)와 분리 — 초경량은 66~80ms로 더 느긋하게
   S.inferEvery = S.ultra ? [66, 70, 74, 78, 82][clamp(S.level, 0, 4)] : [50, 54, 58, 62, 66][clamp(S.level, 0, 4)];
-  // 가시거리 — 멀리 있는 다른 마을은 어차피 컬링하니 안개 끝만 줄여요
-  const far = S.ultra ? [3200, 3000, 2800, 2600, 2400][clamp(S.level, 0, 4)] : [6000, 5200, 4200, 3400, 2600][clamp(S.level, 0, 4)];
+  // 가시거리 — 먼 마을은 어차피 컬링하니 안개 끝만 줄여요
+  const far = S.ultra ? [2400, 2200, 2000, 1800, 1600][clamp(S.level, 0, 4)] : [4200, 3600, 3000, 2600, 2200][clamp(S.level, 0, 4)];
   if (S.lab?.camera && S.lab.camera.far !== far) { S.lab.camera.far = far; S.lab.camera.updateProjectionMatrix(); }
   S.far = far;
   fitSky();
@@ -1996,13 +2114,15 @@ function watchQuality(dt) {
   S.fpsAvg = lerp(S.fpsAvg, dt * 1000, 0.05);
   const t = now();
   if (t - S.fpsAt > 1000) { S.fps = Math.round((S.fpsN * 1000) / (t - S.fpsAt)); S.fpsN = 0; S.fpsAt = t; }
+  // 다른 코드가 다시 켜 두면(원본이 시작할 때 그림자를 켜요) 즉시 끄기
+  if (S.lab?.renderer?.shadowMap?.enabled) killShadows(S.lab.renderer);
   if (S.qMode !== 0) return;
   const ms = S.fpsAvg;
-  if (ms > 28.5) { S.slowAt += dt; S.fastAt = 0; } else if (ms < 13.5) { S.fastAt += dt; S.slowAt = 0; } else { S.slowAt = Math.max(0, S.slowAt - dt); }
-  // 동적 해상도(0.62~1.0) — 40fps 미만이 1.2초 이어지면 조금씩 낮추고, 60fps 근처가 6초 이어지면 되돌려요
+  if (ms > 24) { S.slowAt += dt; S.fastAt = 0; } else if (ms < 15.5) { S.fastAt += dt; S.slowAt = 0; } else { S.slowAt = Math.max(0, S.slowAt - dt); }
+  // 동적 해상도(0.7~1.0) — 빠르게 반응: 22ms(≈45fps) 넘는 프레임이 0.4초 이어지면 내려요
   S.dyn = S.dyn || 1;
-  if (ms > 25 && S.dyn > 0.62) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 1.2) { S.dynAt = 0; S.dyn = Math.max(0.62, +(S.dyn - 0.08).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
-  else if (ms < 17.5 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 5) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.06).toFixed(2)); fitRenderSize(); } }
+  if (ms > 20 && S.dyn > 0.7) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 0.4) { S.dynAt = 0; S.dyn = Math.max(0.7, +(S.dyn - 0.1).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
+  else if (ms < 16.2 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 6) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.08).toFixed(2)); fitRenderSize(); } }
   else { S.dynAt = 0; S.dynUpAt = 0; }
   if (S.slowAt > 1.4 && S.level < 4) { S.level++; S.slowAt = 0; applyQuality(); log(`자동 품질 ↓ 단계 ${S.level}`); }
   else if (S.fastAt > 7 && S.level > 0) { S.level--; S.fastAt = 0; applyQuality(); log(`자동 품질 ↑ 단계 ${S.level}`); }
@@ -2245,6 +2365,7 @@ function bindMenu() {
     const m = b.dataset.mode;
     if (m === 'quality') { S.qMode = (S.qMode + 1) % 3; S.level = 0; applyQuality(true); toast(`화질 · ${Q_KR[S.qMode]}`, 1100); return; }
     if (m === 'ultra' || m === 'normal') { setUltra(m === 'ultra'); return; }
+    if (m === 'sound') { applySound(!S.soundOn); return; }
     if (m === 'fliphand') {
       S.flipHand = !S.flipHand;
       try { localStorage.setItem(LS.flip, S.flipHand ? '1' : '0'); } catch (e) { }
@@ -3365,7 +3486,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.1.0');
+      const { createVillage } = await import('./village.js?v=1.1.1');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
@@ -3406,6 +3527,7 @@ async function boot() {
       player: () => lab.walker.feet,
       village: S.village,
       guard: () => ({ ward: !!S.wardOn, dash: (S.dashFor || 0) > 0 }),
+      camera: lab.camera,
       onEvent: (kind, d) => { try { S.advUI?.onEvent(kind, d); } catch (e) { } },
     });
     const rs = S.realms.stats;
@@ -3488,6 +3610,7 @@ async function boot() {
   const fb = $('hm-btn-flip'); if (fb) { fb.classList.toggle('on', S.flipHand); const fl = $('hm-flip-label'); if (fl) fl.textContent = S.flipHand ? '좌우 반전 켬' : '손 좌우 반전'; }
   $('hm-btn-ultra')?.classList.toggle('on', S.ultra);
   $('hm-btn-normal')?.classList.toggle('on', !S.ultra);
+  try { applySound(S.soundOn, true); } catch (e) { }
   let w0 = 'clear';
   try { w0 = localStorage.getItem('sword.weather') || 'clear'; } catch (e) { }
   setWeather(WEATHER[w0] ? w0 : 'clear', true);
@@ -3619,7 +3742,7 @@ function snapshot() {
     dbg: { coolRaw: Array.from(S.cool, (v) => Math.round(v)), now: Math.round(now()), loaded: [S.hands.Right.loaded, S.hands.Left.loaded], boost: +(S.boost || 0).toFixed(2), chg: [S.charge && { side: S.charge.side, slot: S.charge.slot }, S.charge2 && { side: S.charge2.side, slot: S.charge2.slot }], hR: { shape: S.hands.Right.shape, raw: S.hands.Right.raw, chg: !!S.hands.Right.charging, at: Math.round(S.hands.Right.rawAt), present: S.hands.Right.present }, hL: { shape: S.hands.Left.shape, raw: S.hands.Left.raw, chg: !!S.hands.Left.charging, at: Math.round(S.hands.Left.rawAt), present: S.hands.Left.present }, logs: S.logs.slice(0, 3), frames: S.frames || 0 },
     story: S.village?.story || null,
     boss: S.village?.boss || null,
-    q: { fps: S.fps, dpr: +S.dpr.toFixed(2), level: S.level, mode: Q_KR[S.qMode], infer: S.inferEvery, ultra: S.ultra, cap: S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal },
+    q: { fps: S.fps, dpr: +S.dpr.toFixed(2), level: S.level, mode: Q_KR[S.qMode], infer: S.inferEvery, ultra: S.ultra, cap: S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal, dyn: +(S.dyn || 1).toFixed(2), shadow: !!S.shadowOn, sound: !!S.soundOn, voices: (() => { try { return Sfx.count; } catch (e) { return -1; } })() },
     rpg: S.realms ? { ...S.realms.debug.dump() } : null,
     faceGaze: S.face.on ? { on: true, yaw: +S.face.yaw.toFixed(3), pitch: +S.face.pitch.toFixed(3), w: +(S.face.w || 0).toFixed(3) } : { on: false },
   };
@@ -3674,6 +3797,9 @@ function api() {
     },
     flip: (on) => { S.flipHand = typeof on === 'boolean' ? on : !S.flipHand; try { S.worker?.postMessage({ t: 'flip', on: S.flipHand }); } catch (e) { } try { localStorage.setItem(LS.flip, S.flipHand ? '1' : '0'); } catch (e) { } return S.flipHand; },
     ultra: (on) => { setUltra(typeof on === 'boolean' ? on : !S.ultra); return S.ultra; },
+    sound: (on) => applySound(typeof on === 'boolean' ? on : !S.soundOn),
+    get soundOn() { return !!S.soundOn; },
+    audio: () => AC_ALL.map((c) => ({ state: c.state, sr: c.sampleRate, base: c.baseLatency ?? null })),
     dash: () => doDash(),
     book: (on) => { if (on === false) S.advUI?.closeAll(); else S.advUI?.openBook(); return true; },
     bag: (on) => { if (on === false) S.advUI?.closeAll(); else S.advUI?.openBag(); return true; },
@@ -3819,5 +3945,21 @@ function dispose() {
 
 window.addEventListener('pagehide', () => { if (S.cam) stopCam(); });
 window.addEventListener('beforeunload', () => { if (S.cam) stopCam(); });
+
+/* ⚡ v1.1.1 — 그림자가 켜지는 즉시 끄기.
+   원본은 렌더러를 만들자마자 shadowMap.enabled=!0 으로 두고, 첫 예열 프레임에서 그림자 패스를 한 번 더 그립니다
+   (지형 80만 삼각형 + 그림자 셰이더 컴파일 = 시작이 몇 초 늦어지고 프레임이 뚝뚝 끊기는 원인).
+   boot() 이전에 window.lab 이 보이는 순간 붙잡아 끄고, boot 뒤에도 몇 초 동안 지켜봐요. */
+(() => {
+  let n = 0;
+  const watch = setInterval(() => {
+    n++;
+    try {
+      const r = window.lab?.renderer;
+      if (r) killShadows(r);
+    } catch (e) { }
+    if (n > 60) clearInterval(watch);         // 6초만 지켜보고 끝 (그 뒤는 watchQuality 가 확인)
+  }, 100);
+})();
 
 boot().catch((e) => { console.warn('소드 월드를 시작하지 못했어요:', e); errLog(e); });

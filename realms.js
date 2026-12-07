@@ -122,7 +122,7 @@ const STORY = [
     line: '마지막 시련이 성채에서 기다려. 심연 기사를 이겨라.', next: '모든 스킬을 모으면 진짜 모험이 시작돼요' },
 ];
 
-export function createRealms({ THREE, scene, world, groundY, player, village, onEvent, guard }) {
+export function createRealms({ THREE, scene, world, groundY, player, village, onEvent, guard, camera }) {
   const playerAt = typeof player === 'function' ? player : () => ({ x: 0, y: 0, z: 0 });
   const guardState = typeof guard === 'function' ? guard : () => ({ ward: false, dash: false });
   const water = Number.isFinite(world?.water) ? world.water : -999;
@@ -592,7 +592,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   const state = {
     active: 'plains', ultra: true, viewR: 120, spawnT: 0, itemT: 0, saveT: 0, npcT: 0,
     duel: null, message: '', messageAt: 0, nearNpc: null, nearItem: null, locked: null,
-    hurtAt: 0, dead: false, lastRegion: '',
+    hurtAt: 0, dead: false, lastRegion: '', nearest: null,
   };
   const emit = (kind, data) => { try { onEvent?.(kind, data); } catch (e) { } };
 
@@ -1003,9 +1003,11 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   }
 
   /* ── NPC·동물 갱신 ── */
-  function updateNpcs(dt, p) {
-    let nearest = null, nd = 30;
+  function updateNpcs(dt, p, here) {
+    let near = null, nd = 30;
     for (const n of npcs) {
+      // 다른 마을 NPC는 그리지도, 계산하지도 않아요(지역 컬링 v1.1.1)
+      if (here && n.region !== here) { if (n.g.visible) n.g.visible = false; continue; }
       const d = Math.hypot(p.x - n.x, p.z - n.z);
       const vis = d < 52;
       n.g.visible = vis;
@@ -1017,25 +1019,38 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
         n.guard.visible = state.duel?.guard || false;
         if (!n.anim) n.anim = 0;
       }
-      if (d < nd) { nd = d; nearest = n; }
+      if (d < nd) { nd = d; near = n; }
     }
-    // 한 명만 VRM으로 — 가장 가까운 NPC 자리에 세우고, 그 NPC의 도형 몸은 잠깐 숨겨요
+    // 한 명만 VRM으로 — 25m 안 + 화면에 들어올 때만(스프링본 없이 뼈만 조금). 그 밖에는 도형 몸 그대로.
     if (champ) {
-      if (nearest) {
+      const show = !!near && nd < 25 && inView(near.x, near.z);
+      if (show) {
         champ.visible = true;
         for (const n of npcs) {
-          const hide = n === nearest;
+          const hide = n === near;
           if (n.body) n.body.visible = !hide;
           if (n.head) n.head.visible = !hide;
           if (n.hood) n.hood.visible = !hide;
           if (n.cape) n.cape.visible = !hide;
         }
-        poseChamp(dt, nearest);
+        poseChamp(dt, near);
       } else {
-        champ.visible = false;
+        if (champ.visible) champ.visible = false;
         for (const n of npcs) { if (n.body) n.body.visible = true; if (n.head) n.head.visible = true; if (n.hood) n.hood.visible = true; if (n.cape) n.cape.visible = true; }
       }
     }
+  }
+
+  /** 카메라 앞쪽인지 — VRM 한 명만 세우는 판단에 써요 (카메라를 못 받으면 항상 참) */
+  const _fwd = new THREE.Vector3(), _to = new THREE.Vector3();
+  function inView(x, z) {
+    if (!camera) return true;
+    try {
+      camera.getWorldDirection(_fwd); _fwd.y = 0;
+      _to.set(x - camera.position.x, 0, z - camera.position.z);
+      if (_to.lengthSq() < 1e-4) return true;
+      return _fwd.dot(_to) > 0.15 * _fwd.length() * _to.length();     // 약 80° 원추 안
+    } catch (e) { return true; }
   }
 
   /* ── 동물·요괴 AI  /* ── 동물·요괴 AI: 18m 안이면 '!' 하고 달려와 공격 예고 뒤 쏘고, 옆으로 피하기도 해요 ── */
@@ -1054,13 +1069,14 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     emit('beastCast', { x: ox, y: oy, z: oz, name: b.name });
   }
 
-  function updateBeasts(dt, p) {
+  function updateBeasts(dt, p, here) {
     const reg = state.active;
     let live = 0;
     const gs = guardState();
     for (const b of beasts) {
       if (!b.on) continue;
-      if (b.reg !== reg) { b.on = false; b.g.visible = false; continue; }
+      // 내가 있는(가장 가까운) 마을이 아니면 계산도 그리기도 하지 않아요
+      if ((here && b.reg !== here) || b.reg !== reg) { b.on = false; b.g.visible = false; continue; }
       live++;
       const d = Math.hypot(b.x - p.x, b.z - p.z);
       if (d > 50) { b.g.visible = false; continue; }
@@ -1185,14 +1201,23 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       // 지역에 들어서면 그 지역 동물을 조용히 채워요
       state.spawnT = 0;
     }
-    // 지역 컬링: 가까운 두 곳만 보여요
+    // 🚀 지역 컬링(v1.1.1): 가장 가까운 **한 곳만** 그리고, 나머지 네 곳은 메시·갱신을 모두 꺼요.
+    //    (예전엔 135m 안의 3~4개 마을을 동시에 그려 드로우콜·삼각형이 3배였어요.)
+    let nearest = null, nd = Infinity;
     for (const r of regions) {
       const d = Math.hypot(p.x - r.x, p.z - r.z);
-      r.group.visible = d < state.viewR;
+      if (d < nd) { nd = d; nearest = r; }
+    }
+    state.nearest = nearest;
+    const showR = state.viewR;
+    for (const r of regions) {
+      const on = (r === nearest) && nd < showR;
+      if (r.group.visible !== on) r.group.visible = on;
     }
     if (regions.signGroup) regions.signGroup.visible = Math.hypot(p.x - home.x, p.z - home.z) < 70;
-    updateNpcs(dt, p);
-    const live = updateBeasts(dt, p);
+    const here = nearest ? nearest.id : state.active;
+    updateNpcs(dt, p, here);
+    const live = updateBeasts(dt, p, here);
     updateItems(dt, p);
     updateDuel(dt, p);
     updateShots(dt);
@@ -1207,9 +1232,10 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       if (d < bd) { bd = d; state.nearNpc = n; }
     }
 
-    // 동시 활성 4~5마리 유지
+    // 동시 활성 3마리(초경량)~4마리 유지
     state.spawnT -= dt;
-    if (live < 4 && state.spawnT <= 0) {
+    const wantLive = state.ultra ? 3 : 4;
+    if (live < wantLive && state.spawnT <= 0) {
       state.spawnT = rnd(4, 7);
       spawnBeast();
     }
@@ -1270,8 +1296,11 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     foes, lockTarget, cast,
     setUltra(on) {
       state.ultra = !!on;
-      state.viewR = on ? 105 : 135;
-      for (const r of regions) r.group.visible = Math.hypot((playerAt().x) - r.x, (playerAt().z) - r.z) < state.viewR;
+      state.viewR = on ? 90 : 120;
+      const p = playerAt();
+      let nearest = null, nd = Infinity;
+      for (const r of regions) { const d = Math.hypot(p.x - r.x, p.z - r.z); if (d < nd) { nd = d; nearest = r; } }
+      for (const r of regions) r.group.visible = (r === nearest) && nd < state.viewR;
     },
     teleportTo(id) {
       const r = regions.find((x) => x.id === id);
@@ -1280,6 +1309,9 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       const g = gY(x, z);
       try { window.lab?.teleport?.(x, z, x + Math.sin(0.5), z + Math.cos(0.5)); } catch (e) { }
       state.active = id;
+      state.nearest = r;
+      // 옮긴 즉시 그 마을만 남기고 나머지는 감춰요 (다음 프레임을 기다리지 않게)
+      for (const q of regions) q.group.visible = (q === r);
       return { x, z, y: g };
     },
     /** 디버그·검사용 */
