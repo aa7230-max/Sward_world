@@ -153,6 +153,7 @@ export function createBestiary({ THREE, scene, log }) {
 
   function pose(a, x, y, z, yaw, motion) {
     if (!a) return;
+    a.holder.visible = true;
     a.holder.position.set(x, y, z);
     a.holder.rotation.y = yaw;
     play(a, motion || 'idle');

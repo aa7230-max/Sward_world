@@ -1174,6 +1174,7 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
 
   /* ───────────── 자세/디테일 ───────────── */
   function refreshVisible() {
+    if (state.arena) { if (!group.visible) group.visible = true; return true; }
     const feet = world.walker?.feet;
     const dist = feet ? Math.hypot(feet.x - cx, feet.z - cz) : 0;
     const lim = state.level >= 3 ? 48 : 62;

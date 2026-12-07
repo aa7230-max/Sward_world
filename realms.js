@@ -150,7 +150,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     gold: 0, kills: 0, quest: 0, questKills: 0, skills: ['fire', 'frost', 'wind', 'growth', 'explosion'],
     slots: [0, 1, 2, 3, 5, 4, 6, 7], bag: [], region: 'plains',
     x: null, z: null, atkBoost: 0, boostAt: 0, totalKills: 0, playAt: 0,
-    tame: {}, bosses: {}, home: null,
+    tame: {}, bosses: {}, home: null, memories: {},
   };
   let dirty = false;
   const markDirty = () => { dirty = true; };
@@ -177,6 +177,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       if (o.tame && typeof o.tame === 'object') stats.tame = o.tame;
       if (o.bosses && typeof o.bosses === 'object') stats.bosses = o.bosses;
       if (o.home && typeof o.home === 'object') stats.home = o.home;
+      if (o.memories && typeof o.memories === 'object') stats.memories = o.memories;
       if (Number.isFinite(o.x) && Number.isFinite(o.z)) { stats.x = o.x; stats.z = o.z; }
       stats.lv = clamp(stats.lv | 0, 1, 99);
       stats.quest = clamp(stats.quest | 0, 0, STORY.length - 1);
