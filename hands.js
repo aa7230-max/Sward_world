@@ -3314,7 +3314,16 @@ function api() {
     foes: () => S.village?.foes?.() || [],
     slash: () => { doSlash(S.hands.Right); return true; },
     npc: () => { const f = S.lab?.walker?.feet; return f ? S.village?.npcNear?.(f.x, f.z, 6) || null : null; },
-    fire: (power = 0.5) => { S.charge = { side: 'Right', slot: S.slot, at: now(), power, range: S.range }; S.castHold = true; setTimeout(() => { S.castHold = false; S.releaseFrames = 3; try { fxFire(power, S.range, SPELLS[S.slots[S.slot]].key); } catch (e) { } S.charge = null; }, 40); },
+    fire: (power = 0.5) => {
+      S.charge = { side: 'Right', slot: S.slot, at: now(), power, range: S.range }; S.castHold = true;
+      setTimeout(() => {
+        S.castHold = false; S.releaseFrames = 3;
+        try { fxFire(power, S.range, SPELLS[S.slots[S.slot]].key); } catch (e) { }
+        // 바깥(1:1 대전)도 같은 사건으로 알아채게 — 손 제스처 발동과 같은 길로 보내요
+        try { emit('cast', { side: 'Right', slot: SLOT_NUM[S.slot] ?? 1, spell: S.slots[S.slot], power: Math.round(Math.min(1, power) * 100) / 100, range: Math.round(S.range * 10) / 10 }); } catch (e) { }
+        S.charge = null;
+      }, 40);
+    },
     fusion: () => {
       if (!S.charge) S.charge = { side: 'Right', slot: 0, at: now() - 500, power: 0.5, range: 11 };
       if (!S.charge2) S.charge2 = { side: 'Left', slot: 4, at: now() - 500, power: 0.5, range: 11 };
