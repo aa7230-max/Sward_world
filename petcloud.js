@@ -69,7 +69,7 @@ export function createCloudPet({ THREE, lab, height = 0.26, vrmUrl = '' }) {
     mouth.position.set(0, 0.53, 0.322); mouth.rotation.z = Math.PI; g.add(mouth);
 
     // 홀로그램 링 — 몸 둘레를 수평으로 떠서 도는 고리 (얼굴은 가리지 않아요)
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.014, 5, 44), ringM);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.02, 5, 44), ringM);
     ring.position.y = 0.26; ring.rotation.x = Math.PI / 2 - 0.26;
     g.add(ring);
     S.ring = ring;
@@ -189,7 +189,7 @@ export function createCloudPet({ THREE, lab, height = 0.26, vrmUrl = '' }) {
     S.pop = Math.max(0, S.pop - step * 2.2);
     const s = 1 + S.pop * 0.16 + Math.sin(S.bob / 0.9) * 0.012;
     g.scale.setScalar(s);
-    if (S.ring) { S.ring.rotation.z += step * 0.9; S.ring.material.opacity = 0.5 + 0.2 * Math.sin(S.bob * 2.1); }
+    if (S.ring) { S.ring.rotation.z += step * 0.9; S.ring.material.opacity = 0.72 + 0.22 * Math.sin(S.bob * 2.1); }
     if (S.glow) S.glow.material.opacity = 0.26 + 0.1 * Math.sin(S.bob / 1.35) + S.pop * 0.25;
     if (S.vrm) { S.vrm.update(Math.min(0.05, step)); }
   }
