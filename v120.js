@@ -203,6 +203,7 @@ export function createV120({ THREE, lab, S, village, realms, arena, bestiary, ad
     try {
       switch (kind) {
         case 'hit': {
+          if (d.bossDown) { hitstop(260); leaveArena(); toast('🌿 마을이 평화를 되찾았어요 · 이야기가 다시 흐릅니다', 2400); break; }
           addCombo(1);
           if (d.boss || realms?.state?.duel) addBreak(d.dmg);
           float(`-${Math.round(d.dmg)}`, d.x, d.y + 0.3, d.z, d.boss ? 'boss' : '', 0.95);
@@ -224,7 +225,10 @@ export function createV120({ THREE, lab, S, village, realms, arena, bestiary, ad
         case 'bossDown': hitstop(260); leaveArena(); toast('🌿 이야기가 다시 흐르기 시작해요', 2200); break;
         case 'duel':
           if (d.phase === 'start') { enterArena('duel', d.name); combo(`⚔️ ${d.name}`, '결투장 · 집중 모드', 1800); }
-          else if (d.phase === 'win' || d.phase === 'lose') leaveArena();
+          else if (d.phase === 'win' || d.phase === 'lose') {
+            leaveArena();
+            if (d.phase === 'win') { try { S.home?.addVillager?.(); } catch (e) { } }
+          }
           break;
         case 'down': leaveArena(); break;
         case 'block': case 'dodge': buzz(10); break;

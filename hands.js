@@ -3529,7 +3529,7 @@ async function boot() {
       });
       S.village.onStory = (e) => {
         if (!e) return;
-        if (e.boss) { Sfx.boss(); toast(`⚠️ ${e.name}가 깨어났어요 · 체력이 줄면 더 빨라져요`, 2600); if (S.pet.g) petSay(`${e.name}다! 결계 준비해`, 2000, true); return; }
+        if (e.boss) { Sfx.boss(); toast(`⚠️ ${e.name}가 깨어났어요 · 체력이 줄면 더 빨라져요`, 2600); if (S.pet.g) petSay(`${e.name}다! 결계 준비해`, 2000, true); try { S.v120?.enterArena?.('boss', e.name); } catch (err) { } return; }
         if (!e.next) return;
         // 방금 끝낸 장의 등급(S~C)을 매겨요
         const doneIdx = S.run.i | 0;

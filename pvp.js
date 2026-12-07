@@ -388,6 +388,8 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
   function endDuel(text, result) {
     if (P.ended) return;
     P.ended = result || (P.me.hp <= 0 ? 'lose' : 'win');
+    // v1.2.0 — 1:1 대전도 결투장 집중 모드에서 끝나면 자유 월드로 복귀
+    try { S().v120?.leaveArena?.(); } catch (e) { }
     $('pvp-duel')?.classList.remove('on');
     const box = $('pvp-end');
     if (box) {
@@ -414,6 +416,8 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
   function startLoop() {
     stopLoop();
     P.started = now();
+    // v1.2.0 — 대전이 시작되면 결투장 집중 모드(배경 숨김)로 들어가요
+    try { S().v120?.enterArena?.('pvp'); } catch (e) { }
     P.tick = setInterval(() => {
       if (!P.on) return;
       const my = mePos();

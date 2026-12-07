@@ -1133,17 +1133,23 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
 
   /* ── 동물·요괴 AI  /* ── 동물·요괴 AI: 18m 안이면 '!' 하고 달려와 공격 예고 뒤 쏘고, 옆으로 피하기도 해요 ── */
   function beastShoot(b, p) {
-    const s = shots.find((q) => !q.on); if (!s) return;
     const ox = b.x, oy = b.y + 1.0 * b.size, oz = b.z;
     const dx = p.x - ox, dy = (p.y + 1.0) - oy, dz = p.z - oz;
-    const l = Math.hypot(dx, dy, dz) || 1;
-    s.on = true; s.own = 'n'; s.life = 0; s.dmg = b.dmg; s.power = 1; s.skill = 'beast';
-    s.x = ox; s.y = oy; s.z = oz;
-    const sp = 15 + b.sp * 2;
-    s.vx = dx / l * sp; s.vy = dy / l * sp; s.vz = dz / l * sp;
-    s.target = null; s.lock = null; s.hitR = 0.9; s.seen = performance.now();
-    s.core.material.color.setHex(0xff9a6a); s.trail.material.color.setHex(0xff9a6a);
-    s.g.position.set(ox, oy, oz); s.g.visible = true;
+    // 보스는 세 갈래 부채꼴로 쏘아요 (리믹스 보스 패턴)
+    const fan = b.boss ? [-0.20, 0, 0.20] : [0];
+    for (const ang of fan) {
+      const s = shots.find((q) => !q.on); if (!s) return;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const rx = dx * ca - dz * sa, rz = dx * sa + dz * ca;
+      const l = Math.hypot(rx, dy, rz) || 1;
+      s.on = true; s.own = 'n'; s.life = 0; s.dmg = b.dmg * (b.boss ? 0.8 : 1); s.power = 1; s.skill = 'beast';
+      s.x = ox; s.y = oy; s.z = oz;
+      const sp = 15 + b.sp * 2;
+      s.vx = rx / l * sp; s.vy = dy / l * sp; s.vz = rz / l * sp;
+      s.target = null; s.lock = null; s.hitR = 0.9; s.seen = performance.now();
+      s.core.material.color.setHex(b.boss ? 0xff6a9a : 0xff9a6a); s.trail.material.color.setHex(b.boss ? 0xff6a9a : 0xff9a6a);
+      s.g.position.set(ox, oy, oz); s.g.visible = true;
+    }
     emit('beastCast', { x: ox, y: oy, z: oz, name: b.name });
   }
 
