@@ -17,7 +17,7 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/h
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 let det = null, busy = false, canvas = null, ctx = null, wantHands = 2, flip = true;
-let face = null, faceOn = false, lastFace = 0, faceTs = 0, faceLoading = null;
+let face = null, faceOn = false, lastFace = 0, faceTs = 0, faceLoading = null, faceBusy = false;
 
 self.onmessage = async (e) => {
   const m = e.data;
@@ -30,6 +30,14 @@ self.onmessage = async (e) => {
     return;
   }
   if (m.t === 'face') { setFace(!!m.on); return; }
+  if (m.t === 'flip') { flip = !!m.on; return; }
+  // 얼굴 전용 그림 — 손 추론이 바쁘든 말든 12fps로 따로 돌려요(한 축만 멈추는 일 방지)
+  if (m.t === 'faceimg') {
+    if (!faceOn || !face || faceBusy) { m.bmp && m.bmp.close && m.bmp.close(); return; }
+    faceBusy = true;
+    try { runFace(m.bmp, m.ts); } catch (e) { } finally { faceBusy = false; try { m.bmp.close && m.bmp.close(); } catch (e) { } }
+    return;
+  }
   if (m.t === 'img') {
     if (!det || busy) { m.bmp && m.bmp.close && m.bmp.close(); return; }
     busy = true;
@@ -102,11 +110,15 @@ function runFace(img, ts) {
   const L = f[33], R = f[263], N = f[1];
   const mx = (L.x + R.x) / 2, my = (L.y + R.y) / 2;
   const eye = Math.hypot(R.x - L.x, R.y - L.y) || 0.001;
+  const bw = Math.max(0.001, maxX - minX), bh = Math.max(0.001, maxY - minY);
   const rd = (v) => Math.round(v * 1e4) / 1e4;
   self.postMessage({
     t: 'face', seen: true, ts: faceTs,
-    x: rd((minX + maxX) / 2), y: rd((minY + maxY) / 2), w: rd(maxX - minX), h: rd(maxY - minY),
+    x: rd((minX + maxX) / 2), y: rd((minY + maxY) / 2), w: rd(bw), h: rd(bh), eye: rd(eye),
+    // ① 코끝이 두 눈 중점에서 벗어난 정도(눈 거리로 나눠 거리와 무관)
     yaw: rd((N.x - mx) / eye), pitch: rd((N.y - my) / eye),
+    // ② 두 눈 중점이 얼굴 바운딩박스 중심에서 벗어난 정도 — 작은 얼굴·패드에서도 좌우가 살아 있어요
+    yaw2: rd(((mx - (minX + maxX) / 2) / bw) * 2), pitch2: rd(((my - (minY + maxY) / 2) / bh) * 2),
   });
 }
 
@@ -118,11 +130,6 @@ async function run(m) {
     if (bmp && typeof bmp.close !== 'function' && m.w && m.h) {
       if (!canvas) { canvas = new OffscreenCanvas(m.w, m.h); ctx = canvas.getContext('2d'); }
       ctx.drawImage(bmp, 0, 0, m.w, m.h); img = canvas;
-    }
-    // 얼굴은 100ms 에 한 번만 — 같은 그림을 두 모델이 나눠 써요 (추가 decode 없음)
-    if (faceOn && face) {
-      const ft = performance.now();
-      if (ft - lastFace >= 100) { lastFace = ft; try { runFace(img, m.ts); } catch (e) { } }
     }
     const res = det.detectForVideo(img, m.ts);
     const lms = (res && res.landmarks) || [];
@@ -136,6 +143,7 @@ async function run(m) {
       const side = sideOf(h && h.categoryName);
       hands.push({
         side,
+        raw: String((h && h.categoryName) || ''),
         score: h && Number.isFinite(h.score) ? Math.round(h.score * 100) / 100 : 0,
         lm: lm.map((q) => ({ x: Math.round(q.x * 10000) / 10000, y: Math.round(q.y * 10000) / 10000, z: Math.round((q.z || 0) * 10000) / 10000 })),
       });

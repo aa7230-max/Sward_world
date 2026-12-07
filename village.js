@@ -1142,8 +1142,10 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   /* ───────────── 자세/디테일 ───────────── */
   function setDetail(level) {
     state.level = level;
-    // 아주 먼 곳의 마을은 그리지 않아요 (가시거리 단계)
-    group.visible = level < 4 || Math.hypot((world.walker?.feet.x ?? cx) - cx, (world.walker?.feet.z ?? cz) - cz) < 130;
+    // 50~60m 밖 마을은 그리지도 계산하지도 않아요 (다른 마을로 떠나면 드로우콜 0)
+    const feet = world.walker?.feet;
+    const dist = feet ? Math.hypot(feet.x - cx, feet.z - cz) : 0;
+    group.visible = dist < (level >= 3 ? 48 : 62);
   }
 
   function nearest(x, z, maxR) {

@@ -14,6 +14,10 @@
     <!-- 우리가 얹는 VRM 캐릭터(characters.js)가 three·three-vrm을 같은 판으로 찾도록 (앱 묶음에 이미 들어 있는 파일) -->
     <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
     <script>
+      // ?nogpu — WebGPU 어댑터가 불안정한 기기(일부 태블릿·원격 브라우저)에서 WebGL로만 돌게 해요.
+      (() => { try { if (new URLSearchParams(location.search).has('nogpu')) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }); } catch (e) { } })();
+    </script>
+    <script>
       // ⚔️ 소드 월드: 이 페이지는 언제나 '모래놀이(?sandbox)'로 열려요 — 이 사본에는 마법사 모델이 없어
       // 결투는 없고, 초원·마을·마법·수호만 있어요. 오프닝 없이 바로 시작해요.
       (() => {
@@ -457,7 +461,7 @@
       #hm-debug .log { display: block; margin-top: 3px; color: #b9c7dd; opacity: 0.85; }
 
       /* 카메라 프리뷰: 작은 둥근 사각형, 손 카드는 그 아래에 (겹치지 않아요) */
-      #hm-cam { position: absolute; left: var(--safe-l); top: calc(var(--safe-t) + 50px); width: 76px; height: 76px; border-radius: 20px; overflow: hidden;
+      #hm-cam { position: absolute; left: var(--safe-l); top: calc(var(--safe-t) + 78px); width: 76px; height: 76px; border-radius: 20px; overflow: hidden;
         box-shadow: 0 0 0 1px rgba(241, 217, 164, 0.4), 0 8px 22px rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 0.3s; background: #0b0716; pointer-events: none; }
       #hm-cam.on { opacity: 0.94; }
       #hm-cam video { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
@@ -655,6 +659,135 @@
       #pvp-flash.cool { background: radial-gradient(ellipse 70% 66% at 50% 55%, rgba(120, 200, 255, 0) 50%, rgba(140, 215, 255, calc(0.5 * var(--k, 0))) 100%); }
       #pvp-flash.go { animation: pvp-flash 0.34s ease-out forwards; }
       @keyframes pvp-flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+      /* ══════════════════════════════════════════════════════════════
+         v1.1.0 · 모험(RPG) HUD — 아주 얇고 작게, 화면을 가리지 않아요
+         ══════════════════════════════════════════════════════════════ */
+      /* 왼쪽 위 구석: Lv · EXP 바 · 공격력 (높이 24px) */
+      #hm-lv { position: absolute; left: var(--safe-l); top: var(--safe-t); display: flex; align-items: center; gap: 6px;
+        height: 24px; padding: 0 8px 0 7px; border-radius: 999px; pointer-events: none;
+        background: linear-gradient(180deg, rgba(20, 26, 44, 0.82), rgba(10, 14, 26, 0.72));
+        box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.28), 0 4px 14px rgba(0, 0, 0, 0.35);
+        font-size: 9.5px; letter-spacing: 0.04em; color: #dff2ff; }
+      #hm-lv .lv { font-family: 'Palatino Linotype', Georgia, serif; font-size: 11px; color: #fff3cf; letter-spacing: 0.02em; white-space: nowrap; }
+      #hm-lv .lv b { font-size: 12px; }
+      #hm-lv .bar { width: 46px; height: 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+      #hm-lv .bar i { display: block; height: 100%; width: 100%; border-radius: 3px; transform-origin: 0 50%; transform: scaleX(0);
+        background: linear-gradient(90deg, #7fdcb0, #ffe9a8); box-shadow: 0 0 6px rgba(160, 240, 190, 0.6); transition: transform 0.3s; }
+      #hm-lv-atk { font-size: 9px; color: #ffd9a0; white-space: nowrap; }
+      @media (max-width: 400px) { #hm-lv .bar { width: 34px; } #hm-lv-atk { font-size: 8.5px; } }
+
+      /* 눈앞의 스토리 목표 + 방향 나침반 (얇은 한 줄) */
+      #hm-quest { position: absolute; left: var(--safe-l); top: calc(var(--safe-t) + 27px); display: flex; align-items: center; gap: 7px;
+        height: 22px; padding: 0 8px 0 9px; border-radius: 999px; pointer-events: none; max-width: min(70vw, 340px);
+        background: linear-gradient(180deg, rgba(30, 24, 18, 0.82), rgba(14, 11, 10, 0.72));
+        box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.34), 0 4px 14px rgba(0, 0, 0, 0.35);
+        font-size: 9.5px; letter-spacing: 0.02em; color: #ffe9c8; white-space: nowrap; overflow: hidden; }
+      #hm-quest-goal { overflow: hidden; text-overflow: ellipsis; }
+      #hm-quest-dir { display: flex; align-items: center; gap: 3px; flex: none; color: #9fe4ff; font-size: 9px; }
+      #hm-quest-dir i { display: inline-block; font-style: normal; font-size: 11px; transform-origin: 50% 50%; transition: transform 0.18s linear; }
+      #hm-quest-dir b { font-weight: 600; color: #dff6ff; }
+      @media (max-width: 400px) { #hm-quest { font-size: 9px; max-width: 66vw; } }
+
+      /* 적중/방어/빗나감 팝업 */
+      #hm-pops { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+      #hm-pops .pop { position: absolute; left: 0; top: 0; font-family: 'Palatino Linotype', Georgia, serif; font-size: 15px; font-weight: 700;
+        letter-spacing: 0.06em; color: #fff3cf; opacity: 0; will-change: transform, opacity; text-shadow: 0 0 10px rgba(255, 180, 80, 0.9), 0 2px 4px rgba(0, 0, 0, 0.8); }
+      #hm-pops .pop.go { animation: pop-hit 0.95s cubic-bezier(0.15, 0.8, 0.3, 1) forwards; }
+      #hm-pops .pop.guard { color: #bfeaff; font-size: 13px; text-shadow: 0 0 10px rgba(120, 200, 255, 0.9), 0 2px 4px rgba(0, 0, 0, 0.8); }
+      #hm-pops .pop.miss { color: #d8d0e8; font-size: 14px; opacity: 0.85; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8); }
+      @keyframes pop-hit { 0% { opacity: 0; transform: translate(-50%, -40%) scale(0.7); } 18% { opacity: 1; transform: translate(-50%, -70%) scale(1.08); }
+        70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -160%) scale(0.95); } }
+
+      /* 가까운 NPC → 대결 신청 / 아이템 → 줍기 (작은 버튼 하나) */
+      #hm-npc-act, #hm-pick { position: absolute; left: 50%; transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+        transition: opacity 0.18s, transform 0.18s; }
+      #hm-npc-act { bottom: calc(var(--safe) + 236px); }
+      #hm-pick { bottom: calc(var(--safe) + 196px); }
+      #hm-npc-act.on, #hm-pick.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+      #hm-npc-act button, #hm-pick button { all: unset; box-sizing: border-box; display: block; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+        font-size: 11.5px; letter-spacing: 0.02em; color: #fff3d2; white-space: nowrap;
+        background: linear-gradient(180deg, rgba(44, 30, 60, 0.95), rgba(18, 12, 30, 0.92));
+        box-shadow: inset 0 0 0 1px rgba(255, 220, 150, 0.6), 0 8px 20px rgba(0, 0, 0, 0.45); }
+      #hm-pick button { color: #e8ffe8; box-shadow: inset 0 0 0 1px rgba(160, 240, 170, 0.55), 0 8px 20px rgba(0, 0, 0, 0.45); }
+      #hm-npc-act button:active, #hm-pick button:active { transform: scale(0.95); }
+
+      /* 대결 중 상대 체력 (얇은 한 줄) */
+      #hm-duel { position: absolute; left: 50%; top: calc(var(--safe-t) + 44px); transform: translate(-50%, -4px); width: min(70vw, 380px);
+        padding: 6px 10px 7px; border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+        background: linear-gradient(180deg, rgba(52, 20, 40, 0.9), rgba(20, 10, 26, 0.86));
+        box-shadow: inset 0 0 0 1px rgba(255, 160, 170, 0.45), 0 0 20px rgba(255, 90, 120, 0.2); }
+      #hm-duel.on { opacity: 1; transform: translate(-50%, 0); }
+      #hm-duel .nm { display: flex; justify-content: space-between; align-items: baseline; font-size: 9.5px; letter-spacing: 0.06em; color: #ffdde2; margin-bottom: 3px; }
+      #hm-duel .nm b { font-size: 11px; color: #fff3f5; }
+      #hm-duel .bar { height: 5px; border-radius: 999px; background: rgba(20, 10, 20, 0.6); overflow: hidden; }
+      #hm-duel .bar i { display: block; height: 100%; width: 100%; border-radius: 999px; transform-origin: 0 50%;
+        background: linear-gradient(90deg, #ff7a9d, #ffb36b); box-shadow: 0 0 8px rgba(255, 120, 130, 0.6); }
+      #hm-duel .me { height: 2px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+      #hm-duel .me i { display: block; height: 100%; width: 100%; border-radius: 2px; background: linear-gradient(90deg, #7fdcb0, #9fe4ff); }
+
+      /* 현재 지역 · 나침반 (왼쪽 아래, 조이스틱 위) */
+      #hm-region { position: absolute; left: var(--safe-l); bottom: calc(var(--safe) + 152px); display: flex; align-items: center; gap: 5px;
+        padding: 3px 9px; border-radius: 999px; font-size: 9.5px; letter-spacing: 0.03em; color: #eaf6ff; pointer-events: none;
+        background: rgba(12, 16, 28, 0.62); box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.22); opacity: 0.92; }
+      #hm-region .cmp { font-family: 'Palatino Linotype', Georgia, serif; color: #9fe4ff; font-size: 10px; }
+
+      /* 오른쪽 가장자리 작은 아이콘: 📖 도서 · 🎒 가방 · 🗺️ 지도 */
+      #hm-side { position: absolute; right: var(--safe-r); top: calc(var(--safe-t) + 48px); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+      #hm-side button { all: unset; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; cursor: pointer; font-size: 15px;
+        background: linear-gradient(180deg, rgba(28, 22, 46, 0.9), rgba(13, 10, 24, 0.82));
+        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.26), 0 4px 14px rgba(0, 0, 0, 0.35); transition: transform 0.12s, box-shadow 0.16s; }
+      #hm-side button:active { transform: scale(0.9); }
+      #hm-side button.bad { box-shadow: inset 0 0 0 1px rgba(255, 140, 150, 0.6); }
+
+      /* ── 모험 창(도서·가방·지도) — 공통 ── */
+      #hm-book, #hm-bag, #hm-map { position: absolute; inset: 0; display: none; place-items: center; pointer-events: auto; z-index: 9;
+        background: rgba(8, 5, 18, 0.84); }
+      #hm-book.on, #hm-bag.on, #hm-map.on { display: grid; animation: fade 0.18s ease both; }
+      #hm-book .card, #hm-bag .card, #hm-map .card { width: min(560px, 95vw); max-height: 88vh; overflow-y: auto; padding: 12px 13px; border-radius: 18px;
+        background: linear-gradient(180deg, rgba(28, 20, 50, 0.98), rgba(15, 11, 30, 0.98)); box-shadow: inset 0 0 0 1px var(--line), 0 20px 60px rgba(0, 0, 0, 0.6);
+        animation: rise 0.24s cubic-bezier(0.2, 0.9, 0.2, 1.2) both; }
+      #hm-book h3, #hm-bag h3, #hm-map h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: 0.1em; color: var(--gold-2); text-align: center; font-weight: 600; }
+      #hm-book .sub, #hm-bag .sub, #hm-map .sub { margin: 0 0 9px; text-align: center; font-size: 9.5px; opacity: 0.6; letter-spacing: 0.04em; }
+      #hm-book .slots { display: flex; gap: 5px; margin-bottom: 9px; }
+      #hm-book .slot { all: unset; flex: 1; height: 44px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+        cursor: pointer; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.18); transition: transform 0.12s, box-shadow 0.16s; }
+      #hm-book .slot b { font-size: 8px; opacity: 0.7; letter-spacing: 0.06em; }
+      #hm-book .slot span { font-size: 15px; line-height: 1; }
+      #hm-book .slot small { font-size: 7.5px; opacity: 0.8; max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #hm-book .slot.pick { background: rgba(255, 214, 140, 0.22); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.9), 0 0 16px rgba(255, 190, 90, 0.3); transform: translateY(-2px); }
+      #hm-book .slot.locked { opacity: 0.55; }
+      #hm-book .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      #hm-book .grid .sk { all: unset; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 8px; border-radius: 11px; cursor: pointer;
+        background: rgba(255, 255, 255, 0.045); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.14); transition: transform 0.12s, background 0.16s; }
+      #hm-book .grid .sk:active { transform: scale(0.97); }
+      #hm-book .grid .sk.on { background: rgba(120, 200, 255, 0.10); box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.34); }
+      #hm-book .grid .sk.locked { opacity: 0.58; }
+      #hm-book .grid .sk b { font-size: 15px; line-height: 1.1; }
+      #hm-book .grid .sk .nm { font-size: 10px; color: #fff3d2; line-height: 1.2; }
+      #hm-book .grid .sk .d { font-size: 8px; opacity: 0.72; line-height: 1.25; }
+      #hm-book .grid .sk .n { font-size: 8px; color: #9fe4ff; opacity: 0.9; }
+      #hm-book .grid .sk .h { font-size: 8px; color: #ffd9a0; opacity: 0.9; line-height: 1.3; }
+      @media (max-width: 460px) { #hm-book .grid { grid-template-columns: repeat(2, 1fr); } }
+      #hm-bag-list, #hm-map-list { display: flex; flex-direction: column; gap: 5px; }
+      #hm-bag-list .row, #hm-map-list .row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 11px; background: rgba(255, 255, 255, 0.04); }
+      #hm-map-list .row.cur { background: rgba(255, 214, 140, 0.13); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.4); }
+      #hm-bag-list .row b, #hm-map-list .row b { font-size: 16px; }
+      #hm-bag-list .row .nm, #hm-map-list .row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 10.5px; color: #fff3d2; }
+      #hm-bag-list .row .nm i { font-style: normal; color: #9fe4ff; font-size: 9px; }
+      #hm-bag-list .row .nm small, #hm-map-list .row .nm small { font-size: 8px; opacity: 0.62; line-height: 1.3; }
+      #hm-map-list .row em { font-style: normal; font-size: 8.5px; color: #ffd9a0; white-space: nowrap; }
+      #hm-bag-list .row button, #hm-map-list .row button { all: unset; padding: 5px 10px; border-radius: 9px; cursor: pointer; font-size: 9.5px; color: #fff3d2;
+        background: rgba(255, 214, 140, 0.18); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.5); }
+      #hm-bag-list .row button.ghost { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--line); color: #efe3c8; }
+      #hm-map-list .row button[disabled] { opacity: 0.45; cursor: default; }
+      #hm-bag-list .empty { margin: 14px 4px; font-size: 10.5px; opacity: 0.6; text-align: center; }
+      #hm-bag-meta { font-size: 9px; opacity: 0.7; text-align: right; margin-bottom: 6px; letter-spacing: 0.03em; }
+      #hm-book .close, #hm-bag .close, #hm-map .close { all: unset; display: block; margin: 10px auto 0; padding: 8px 24px; border-radius: 999px; text-align: center; cursor: pointer;
+        background: rgba(255, 214, 140, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.7); color: #fff3d2; font-size: 11.5px; letter-spacing: 0.1em; }
+      /* 대시 버튼 쿨타임 */
+      .abtn.dash.cool { opacity: 0.45; }
+      .abtn.dash.cool .ic svg { filter: none; }
     </style>
   </head>
   <body>
@@ -675,6 +808,14 @@
     <!-- ⚔️ 소드 월드 HUD -->
     <div id="hm">
       <div id="hm-load"><div class="mk">⚔️</div><div class="nm">소드 월드</div><div class="bar"><i></i></div></div>
+      <!-- v1.1.0 모험 HUD: Lv · EXP · 공격력 -->
+      <div id="hm-lv"><span class="lv">Lv.<b id="hm-lv-n">1</b></span><div class="bar"><i id="hm-lv-exp"></i></div><span id="hm-lv-atk">ATK +0%</span></div>
+      <div id="hm-quest"><span id="hm-quest-goal">📜 1장 · 요괴 3마리</span><span id="hm-quest-dir"><i id="hm-quest-arrow">➤</i><b id="hm-quest-dist">0m</b></span></div>
+      <div id="hm-side">
+        <button id="hm-book-btn" aria-label="마법 스킬 도서">📖</button>
+        <button id="hm-bag-btn" aria-label="가방">🎒</button>
+        <button id="hm-map-btn" aria-label="지도 · 빠른 이동">🗺️</button>
+      </div>
       <div id="hm-top">
         <div id="hm-guard">
           <div class="crest"><svg viewBox="0 0 24 24"><path d="M12 2.5v12"/><path d="M9.4 5.2 12 2.5l2.6 2.7"/><path d="M7.4 14.5h9.2"/><path d="M12 14.5v4"/><path d="M10.4 20.2h3.2"/></svg></div>
@@ -699,6 +840,9 @@
       <div id="hm-ward"></div>
       <div id="hm-flash"></div>
       <div id="hm-foes"></div>
+      <div id="hm-pops"></div>
+      <div id="hm-region"><span class="cmp">✦</span><span id="hm-region-nm">바람의 초원</span></div>
+      <div id="hm-duel"><div class="nm"><b id="hm-duel-nm">상대</b><span id="hm-duel-hp">100 / 100</span></div><div class="bar"><i id="hm-duel-fill"></i></div><div class="me"><i id="hm-duel-me"></i></div></div>
       <div id="hm-target"><div class="br"></div><div class="hp"><i id="hm-target-hp"></i></div><div class="lbl"><b id="hm-target-nm">그림자 마물</b><span id="hm-target-d">12m</span></div></div>
       <div id="hm-pet"><b>☁️ 구름</b><span id="hm-pet-line"></span></div>
       <div class="cursor" id="hm-cur-r"><div class="ring"></div><div class="ring2"></div><div class="spin"></div><div class="fill"></div><div class="dot"></div><div class="badge"></div></div>
@@ -718,12 +862,22 @@
           <button data-mode="char:water"><span>💧</span><small>워터</small></button>
           <button data-mode="char:wizard"><span>🧙</span><small>마법사</small></button>
         </div>
-        <div class="sec">화면</div>
+        <div class="sec">화면 · 품질</div>
         <div class="row">
-          <button data-mode="quality"><span>⚙️</span><small id="hm-q-label">자동</small></button>
+          <button data-mode="ultra" id="hm-btn-ultra"><span>⚡</span><small>초경량(패드)</small></button>
+          <button data-mode="normal" id="hm-btn-normal"><span>✨</span><small>일반</small></button>
           <button data-mode="view"><span>🎥</span><small>시점</small></button>
+        </div>
+        <div class="row">
           <button data-mode="cam"><span>📷</span><small>카메라</small></button>
           <button data-mode="full"><span>⛶</span><small>전체화면</small></button>
+          <button data-mode="fliphand" id="hm-btn-flip"><span>🖐️</span><small id="hm-flip-label">손 좌우 반전</small></button>
+        </div>
+        <div class="sec">모험</div>
+        <div class="row">
+          <button data-mode="book"><span>📖</span><small>스킬 도서</small></button>
+          <button data-mode="bag"><span>🎒</span><small>가방</small></button>
+          <button data-mode="map"><span>🗺️</span><small>지도</small></button>
         </div>
         <div class="sec">세계</div>
         <div class="row">
@@ -761,7 +915,7 @@
         <div class="row">
           <button class="wide quit" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver">소드 월드 <b>v1.0.8</b></div>
+        <div id="hm-ver">소드 월드 <b>v1.1.0</b></div>
       </div>
 
       <div id="hm-npc"><b id="hm-npc-name">마을 장로</b><span id="hm-npc-line"></span></div>
@@ -771,7 +925,11 @@
       <div id="hm-touch"></div>
       <div id="hm-joy"><div id="hm-knob"></div></div>
 
+      <div id="hm-npc-act"><button id="hm-npc-act-btn">⚔️ 대결 신청</button></div>
+      <div id="hm-pick"><button id="hm-pick-btn">🖐️ 줍기</button></div>
+
       <div id="hm-actions">
+        <button class="abtn dash" data-act="dash"><span class="ic"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span><small>대시</small><span class="rip"></span></button>
         <button class="abtn" data-act="run"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 8h7M3 12h6M5 16h6"/><path d="m13 7 4 5-4 5M18 7l4 5-4 5"/></svg></span><small>달리기</small><span class="rip"></span></button>
         <button class="abtn" data-act="jump"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 18V5"/><path d="m7 10 5-5 5 5"/><path d="M5 21h14"/></svg></span><small>점프</small><span class="rip"></span></button>
         <button class="abtn" data-act="sit"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="10" cy="5.5" r="2.2"/><path d="M10 8v5h5l3 7"/><path d="M10 13 5 21"/><path d="M15 13h4"/></svg></span><small>앉기</small><span class="rip"></span></button>
@@ -845,6 +1003,11 @@
           <h3>이동 · 조작</h3>
           <p><b>왼쪽 아래</b> 아무 곳이나 터치하면 그 자리에 조이스틱이 생겨요. 오른쪽 <b>달리기 · 점프 · 앉기 · 하늘 날기</b>, 화면을 끌면 시선이 돌아가요.</p>
           <p><b>WASD</b> 이동 · <b>Space</b> 점프 · <b>Shift</b> 달리기 · <b>1~9</b> 스킬 고르기 · <b>R</b> 복구 · <b>V</b> 시점</p>
+          <h3>모험 · 성장 · 대결</h3>
+          <p><b>📜 목표</b> — 화면 왼쪽 위 한 줄 목표와 <b>➤ 방향·거리</b>를 보고 따라가면 스토리가 이어져요. 5개 마을을 자유롭게 여행할 수 있어요.</p>
+          <p><b>⚔️ 대결</b> — 마을 NPC에게 다가가 <b>대결 신청</b>을 누르고 이기면 그 스킬을 <b>영구히</b> 뺏어요. NPC가 붉은 예고를 띄우면 <b>⚡ 대시</b>로 피하거나 <b>🖐️ 결계</b>로 막으세요.</p>
+          <p><b>🎒 가방</b> — 들판의 빛나는 아이템을 <b>줍기</b>로 담고, 가방에서 써서 HP를 회복해요. <b>📖 도서</b>에서 1~9번 칸에 스킬을 자유롭게 배치해요.</p>
+          <p><b>Lv·EXP·ATK</b> — 요괴를 잡으면 레벨이 오르고 공격력·최대 HP가 함께 세져요. 진행 상황은 <b>자동 저장</b>돼요.</p>
           <button class="close">알겠어요</button>
         </div>
       </div>
@@ -889,6 +1052,38 @@
           <button class="close" id="pvp-close">닫기</button>
         </div>
       </div>
+
+      <!-- 📖 마법 스킬 도서 -->
+      <div id="hm-book">
+        <div class="card">
+          <h3>📖 마법 스킬 도서</h3>
+          <p class="sub">이긴 상대의 스킬을 모아 1~9번 칸에 자유롭게 장착해요 · 5번은 결계</p>
+          <div class="slots" id="hm-book-slots"></div>
+          <div class="grid" id="hm-book-grid"></div>
+          <button class="close" id="hm-book-close">닫기</button>
+        </div>
+      </div>
+
+      <!-- 🎒 가방 -->
+      <div id="hm-bag">
+        <div class="card">
+          <h3>🎒 가방</h3>
+          <p class="sub">들판에서 주운 아이템을 쓰거나 버려요 · HP 회복은 여기서</p>
+          <div id="hm-bag-meta"></div>
+          <div id="hm-bag-list"></div>
+          <button class="close" id="hm-bag-close">닫기</button>
+        </div>
+      </div>
+
+      <!-- 🗺️ 지도 · 빠른 이동 -->
+      <div id="hm-map">
+        <div class="card">
+          <h3>🗺️ 다섯 마을 지도</h3>
+          <p class="sub">걸어서도 갈 수 있어요 · 급할 땐 여기서 바로 이동</p>
+          <div id="hm-map-list"></div>
+          <button class="close" id="hm-map-close">닫기</button>
+        </div>
+      </div>
     </div>
 
     <script>
@@ -896,7 +1091,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.0.8';
+        const CLIENT_VERSION = '1.1.0';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요

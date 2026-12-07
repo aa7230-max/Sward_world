@@ -18,6 +18,9 @@
 import { createCharacters } from './characters.js';
 import { createCloudPet } from './petcloud.js';
 import { mountPvp } from './pvp.js';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js';
+import { createRealms } from './realms.js';
+import { mountAdventureUI } from './adventure-ui.js';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -48,37 +51,28 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const now = () => performance.now();
 const TAU = Math.PI * 2;
 
-const SPELLS = [
-  { key: 'fire', kr: '화염', em: '🔥' },
-  { key: 'frost', kr: '서리', em: '❄️' },
-  { key: 'wind', kr: '돌풍', em: '🌪️' },
-  { key: 'growth', kr: '성장', em: '🌱' },
-  { key: 'explosion', kr: '폭발', em: '💥' },
-  { key: 'singularity', kr: '블랙홀', em: '🕳️' },
-  { key: 'tornado', kr: '토네이도', em: '🌀' },
-  { key: 'time', kr: '시간', em: '⏳' },
-  { key: 'cleave', kr: '참격', em: '⚔️' },
-];
+/* 스킬 목록은 skills.js의 📖 마법 스킬 도서가 정본이에요 — 원본 게임의 9가지 효과를 빌려 써요. */
+const SPELLS = SKILLS;
 const IDX = Object.fromEntries(SPELLS.map((s, i) => [s.key, i]));
 const CHAR_KR = { grum: '☁️ 구름', water: '💧 워터', wizard: '🧙 마법사' };
 const Q_KR = ['자동', '부드럽게', '선명하게'];
-const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best' };
+const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', flip: 'sword.fliphand' };
 
-/* 스킬마다 다른 쿨타임 — 가벼운 마법(화염·서리·돌풍·성장)은 거의 없이 연타, 큰 기술만 2~3초 */
-const CD_OF = { fire: 0.12, frost: 0.12, wind: 0.12, growth: 0.12, explosion: 2.8, singularity: 3.0, tornado: 2.6, time: 3.0, cleave: 2.4 };
-const HEAVY = { explosion: 1, singularity: 1, tornado: 1, time: 1, cleave: 1 };
-const ARC_COL = { fire: 0xffcf8a, frost: 0xa8e8ff, wind: 0xd8fff0, growth: 0xc8ff9a, explosion: 0xffb070, singularity: 0xc9a2ff, tornado: 0xbfe8ff, time: 0xd9c8ff, cleave: 0xffe6a8 };
+/* 스킬마다 다른 쿨타임 — 도서(skills.js)에 적힌 값을 쓰고, 없으면 기본값 */
+const CD_OF = Object.fromEntries(SPELLS.map((s) => [s.key, s.cd]));
+const HEAVY = Object.fromEntries(SPELLS.filter((s) => s.cd >= 2).map((s) => [s.key, 1]));
+const ARC_COL = Object.fromEntries(SPELLS.map((s) => [s.key, s.col]));
 const VIB = {
   fire: [9], frost: [7, 24, 9], wind: [8, 18], growth: [6],
   explosion: [26, 34, 30], singularity: [30, 52, 24, 52, 40], tornado: [13, 24, 13], time: [10, 26, 10], cleave: [12, 22],
 };
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-// 화면 배율 상한: 고해상도 폰(3배 화면)에서 3배로 그리면 GPU가 남아나지 않아요 — 1.25배까지만.
-const DPR_MAX = 1.25;
+// 화면 배율 상한: 태블릿(장축 1280px 이상)에서도 드로잉 버퍼가 1100~1280px을 넘지 않게 잡아요.
+// (2560×1600 패드가 DPR 2로 그리면 GPU 부하가 4배 — 이 캡 하나로 1/3~1/4로 줄어요)
+const RENDER_CAP = { ultra: 1100, normal: 1280 };
+const DPR_MAX = 1.0;
 
-// 스킬 칸 8개: 0~3 = 오른손(1~4번), 4~7 = 왼손(6~9번)
-const SLOT_NUM = [1, 2, 3, 4, 6, 7, 8, 9];
-const SLOT_HAND = ['R', 'R', 'R', 'R', 'L', 'L', 'L', 'L'];
+// 스킬 칸 8개: 0~3 = 오른손(1~4번), 4~7 = 왼손(6~9번). 5번(엄지)은 결계 자리예요.
 const HAND_KR = { Right: '오른손', Left: '왼손' };
 
 /* ───────────────────────── 상태 ───────────────────────── */
@@ -86,7 +80,10 @@ const S = {
   lab: null, THREE: null, chars: null, village: null,
   // 카메라·손 추적
   cam: false, camWanted: true, stream: null, video: null, worker: null, workerReady: false, workerBad: false,
-  inferEvery: 26, inferBusy: false, lastDetect: 0, detectMs: 0, handed: 0, flipHand: !/[?&]fliphand=0/.test(location.search),
+  inferEvery: 26, inferBusy: false, lastDetect: 0, detectMs: 0, handed: 0, handRaw: '',
+  // 좌우 반전 기본값: 이제 '반전 안 함'이 기본이에요 (전면 카메라 원본 그림 기준).
+  // 기기·WebView에 따라 반대로 나오면 설정의 🖐️ 손 좌우 반전 한 번으로 바꿔요(?fliphand=1/0으로도 강제 가능).
+  flipHand: /[?&]fliphand=1/.test(location.search) ? true : (/[?&]fliphand=0/.test(location.search) ? false : false),
   hands: { Right: null, Left: null },
   // 조작
   joy: { x: 0, y: 0, id: null },
@@ -96,7 +93,8 @@ const S = {
   sit: false, fly: false, flyY: 0, flyV: 0, flySpeed: 0,
   lookMode: false, lookRef: { x: 0.5, y: 0.5, yaw: 0, pitch: 0, at: 0 },
   // 스킬
-  slot: 0, slots: [0, 1, 2, 4, 3, 5, 6, 8],
+  slot: 0, slots: DEFAULT_SLOTS.slice(), ultra: true, realms: null, advUI: null, aimLock: null, castAt: 0, castLockAt: 0,
+  dashAt: 0, dashFor: 0, dashCool: 0, stuckAt: 0, lastMoveAt: 0, dyn: 1, dynAt: 0, dynUpAt: 0,
   charge: null,            // {side, slot, at, power, range}
   castHold: false, releaseFrames: 0, capOn: false, range: 11, rangeMul: 1,
   wardOn: false, wardSide: '', wardK: 0, wardRipple: 0, wardOffAt: 0,
@@ -113,10 +111,10 @@ const S = {
   // 손맛 · 검기 · 날씨 · 스토리
   slashAt: 0, shakeAt: 0, comboFx: 0,
   weather: 'clear', weatherAuto: true, rain: null, stars: null, sky: null, skyRad: 3000,
-  face: { on: false, det: null, bad: false, at: 0, busy: false, cx: 0.5, cy: 0.5, yaw: 0, pitch: 0, ay: 0, ap: 0, neutral: null, seen: 0, main: false, ready: false, miss: 0, gain: 1.75, cv: null },
+  face: { on: false, det: null, bad: false, at: 0, busy: false, cx: 0.5, cy: 0.5, yaw: 0, pitch: 0, ay: 0, ap: 0, neutral: null, seen: 0, main: false, ready: false, miss: 0, gainY: 3.2, gainP: 3.0, cv: null, w: 0, h: 0, eye: 0, lastMsg: 0 },
   npcAt: 0, npcWho: '', storyAt: 0, bossKey: '',
   // 캘리브레이션 · 쿨타임 · 합체 · 자동 락온 · 구름펫 · 개발 · 등급 · 반사
-  cal: { done: false, scanning: false, t0: 0, endAt: 0, fN: 0, fx: 0.5, fy: 0.42, fw: 0, yaw0: 0, pitch0: 0, hN: 0, hSum: 0, hand: 0, n0: null },
+  cal: { done: false, scanning: false, t0: 0, endAt: 0, fN: 0, fx: 0.5, fy: 0.42, fw: 0, fh: 0, yaw0: 0, pitch0: 0, hN: 0, hSum: 0, hand: 0, n0: null },
   cool: [0, 0, 0, 0, 0, 0, 0, 0], charge2: null, fusionAt: 0, cdToastAt: 0, boost: 0, rangeStep: 0,
   auto: { on: true, t: 0, has: false, x: 0, y: 0, z: 0, hp: 1, max: 1, boss: false, nm: '', d: 0, id: -1 },
   pet: { g: null, glow: null, at: 0, x: 0, y: 0, z: 0, pop: 0, txt: '', voice: false, think: 0, hideAt: 0, bAt: 0, lastIdle: 0 },
@@ -237,7 +235,8 @@ function shakeCanvas(power = 1) {
 function layoutHud() {
   const cam = $('hm-cam'), hands = $('hm-hands'), boss = $('hm-boss');
   if (!hands) return;
-  let top = 60;
+  // Lv 칩(24px)+목표 칩(22px) 아래에서 시작해요 — 손 카드가 겹치지 않게
+  let top = 100;
   const camOn = cam && cam.classList.contains('on');
   if (camOn) { const r = cam.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, Math.round(r.bottom + 10)); }
   const bossOn = boss && boss.classList.contains('on');
@@ -253,6 +252,13 @@ function loadPrefs() {
   } catch (e) { }
   try { const c = localStorage.getItem(LS.char); if (c && CHAR_KR[c]) S.charKey = c; } catch (e) { }
   try { const q = Number(localStorage.getItem(LS.q)); if (q === 0 || q === 1 || q === 2) S.qMode = q; } catch (e) { }
+  // ⚡ 초경량 / ✨ 일반 — 저장된 값이 없으면 '패드·고해상도 기기'는 초경량으로 시작해요
+  try {
+    const u = localStorage.getItem(LS.ultra);
+    if (u === '0') S.ultra = false; else if (u === '1') S.ultra = true;
+    else S.ultra = Math.max(screen.width, screen.height) >= 900 || (devicePixelRatio || 1) >= 2;
+  } catch (e) { }
+  try { const f = localStorage.getItem(LS.flip); if (f === '0') S.flipHand = false; else if (f === '1') S.flipHand = true; } catch (e) { }
   // 정밀 스캔 결과(기준 얼굴 위치·기준 손 크기) — 기기를 바꾸면 설정에서 다시 스캔해요
   try {
     const c = JSON.parse(localStorage.getItem(LS.cal) || 'null');
@@ -270,7 +276,10 @@ function loadPrefs() {
   } catch (e) { }
   try { const b = JSON.parse(localStorage.getItem(LS.best) || 'null'); if (b && typeof b === 'object') S.best = b; } catch (e) { }
 }
-function saveSlots() { try { localStorage.setItem(LS.slots, JSON.stringify(S.slots)); } catch (e) { } }
+function saveSlots() {
+  try { localStorage.setItem(LS.slots, JSON.stringify(S.slots)); } catch (e) { }
+  if (S.realms) { S.realms.stats.slots = S.slots.slice(); S.realms.save(); }
+}
 
 /* ── 차징/쿨타임/강화 도우미 ── */
 function chargeFor(side) {
@@ -303,7 +312,8 @@ function spellOf(slot) { return SPELLS[clamp(S.slots[slot] ?? 0, 0, SPELLS.lengt
 function selectSpell(slot) {
   const sp = S.lab?.spells; if (!sp) return '';
   const i = clamp(S.slots[slot] ?? 0, 0, SPELLS.length - 1);
-  if (sp.selected !== i) { try { sp.select(i); } catch (e) { } }
+  const b = baseIndex(SPELLS[i].key);          // 19개 스킬 → 원본 9가지 효과 중 하나로
+  if (sp.selected !== b) { try { sp.select(b); } catch (e) { } }
   return SPELLS[i].kr;
 }
 
@@ -350,15 +360,21 @@ function readHand(h, lm, t) {
   h.sizeSum += size; h.sizeN++;
   if (h.sizeN === 12) h.sizeRef = h.sizeSum / h.sizeN;
 
+  // 손바닥 법선(손목→검지MCP × 손목→새끼MCP)의 크기 — 손이 옆으로 서는 '뒤집힘 전환'에서 작아져요.
+  const cr0 = (p[5].x - p[0].x) * (p[17].y - p[0].y) - (p[5].y - p[0].y) * (p[17].x - p[0].x);
+  const norm = Math.abs(cr0) / Math.max(0.00001, size * size);
+  h.edge = norm < 0.34;                 // 전환 구간: 손가락·손바닥/손등을 새로 읽지 않고 직전 상태를 유지
   const ex = h.ext;
-  const ratio = (tip, mcp) => Math.hypot(p[tip].x - p[mcp].x, p[tip].y - p[mcp].y) / size;
-  const pairs = [[4, 5], [8, 5], [12, 9], [16, 13], [20, 17]];
-  for (let i = 0; i < 5; i++) {
-    const r = ratio(pairs[i][0], pairs[i][1]);
-    ex[i] = ex[i] ? r > EXT_OFF[i] : r > EXT_ON[i];
+  if (!h.edge) {
+    const ratio = (tip, mcp) => Math.hypot(p[tip].x - p[mcp].x, p[tip].y - p[mcp].y) / size;
+    const pairs = [[4, 5], [8, 5], [12, 9], [16, 13], [20, 17]];
+    for (let i = 0; i < 5; i++) {
+      const r = ratio(pairs[i][0], pairs[i][1]);
+      ex[i] = ex[i] ? r > EXT_OFF[i] : r > EXT_ON[i];
+    }
+    h.thumb = ex[0];
+    h.fingers = (ex[1] ? 1 : 0) + (ex[2] ? 1 : 0) + (ex[3] ? 1 : 0) + (ex[4] ? 1 : 0);
   }
-  h.thumb = ex[0];
-  h.fingers = (ex[1] ? 1 : 0) + (ex[2] ? 1 : 0) + (ex[3] ? 1 : 0) + (ex[4] ? 1 : 0);
 
   // 손바닥 중심 (손목 + 네 MCP의 평균)
   const px = (p[0].x + p[5].x + p[9].x + p[13].x + p[17].x) / 5;
@@ -370,9 +386,10 @@ function readHand(h, lm, t) {
 
   // 손등/손바닥: 손목→검지MCP × 손목→새끼MCP 의 z성분 부호.
   //   거울 좌표에서 '오른손 손바닥'은 +, '왼손 손바닥'은 - 가 돼요(좌우손 보정).
-  const cr = (p[5].x - p[0].x) * (p[17].y - p[0].y) - (p[5].y - p[0].y) * (p[17].x - p[0].x);
+  const cr = cr0;
   const sign = h.side === 'Right' ? 1 : -1;
-  const sideRaw = Math.abs(cr) < 0.0009 ? 0 : Math.sign(cr * sign);
+  // 전환 구간(norm이 작음)에서는 손바닥/손등을 바꾸지 않아요 — 완전히 뒤집힌 뒤에만 새로 읽어요
+  const sideRaw = (h.edge || norm < 0.5) ? 0 : Math.sign(cr * sign);
   if (sideRaw) {
     if (sideRaw !== h.faceRaw) { h.faceRaw = sideRaw; h.faceAt = t; }
     else if (sideRaw !== h.face && t - h.faceAt > 110) h.face = sideRaw;
@@ -415,6 +432,9 @@ function loadSlot(h, slot, quiet) {
 
 function startCharge(h, t) {
   if (h.loaded < 0) return false;
+  // 재장전 잠금: 방금 발동했으면 손을 확실히 펴거나 260ms가 지나야 다시 차징해요
+  if (t < (h.rearmAt || 0)) return false;
+  if (t < (h.chargeAt || 0)) return false;
   if (S.prayer.on) stopPrayer(false);            // 기도 중엔 공격 자세로 바뀌면 기도를 접어요
   const slot = h.loaded;
   const left = cdLeft(slot);
@@ -432,6 +452,14 @@ function startCharge(h, t) {
   S.castHold = true; S.capOn = true;
   S.slot = slot;
   if (!second) { S.rangeMul = 1; S.range = 11; }
+  // ⚔️ 주먹을 쥐는 순간, 시야 안에서 가장 알맞은 적에게 자동 초점을 붙여요
+  S.aimLock = null;
+  try {
+    const cam = S.lab?.camera; if (cam) {
+      const tgt = S.realms?.lockTarget(cam.position, aimDir(S.dir), 46);
+      if (tgt) { S.aimLock = tgt; tgt.kind === 'npc' ? combo('🎯 자동 초점', tgt.nm, 800) : null; }
+    }
+  } catch (e) { }
   paintHand(h);
   log(`차징 · ${spellOf(slot).kr} (${HAND_KR[h.side]} 주먹)`);
   emit('charge', { side: h.side, slot: SLOT_NUM[slot] });
@@ -455,6 +483,26 @@ function fire(h, why) {
   emit('cast', { side: h.side, slot: SLOT_NUM[c.slot], spell: S.slots[c.slot], power: Math.round(Math.min(1, power) * 100) / 100, range: Math.round(range * 10) / 10 });
   S.boost = 0;
   try { fxFire(Math.min(1, power), range, sp.key); } catch (e) { }
+  // ── 실제 피해는 '날아가는 탄'이 도착할 때 — 빠르게 움직이면 MISS, 방어 중이면 GUARD ──
+  try {
+    const cam = S.lab?.camera; if (cam) {
+      const dir = aimDir(S.dir).clone();
+      const tgt = (S.aimLock && S.lab && Math.hypot(S.aimLock.x - cam.position.x, S.aimLock.z - cam.position.z) < 48)
+        ? S.aimLock : S.realms?.lockTarget(cam.position, dir, 46);
+      if (tgt) {
+        const dx = tgt.x - cam.position.x, dy = tgt.y - cam.position.y, dz = tgt.z - cam.position.z;
+        const l = Math.hypot(dx, dy, dz) || 1;
+        dir.set(dx / l, dy / l, dz / l);
+      }
+      const dmg = (14 + power * 30) * (sp.dmg || 1) * (S.realms?.atkMul || 1);
+      S.realms?.cast({
+        x: cam.position.x + dir.x * 1.1, y: cam.position.y + dir.y * 1.1, z: cam.position.z + dir.z * 1.1,
+        dx: dir.x, dy: dir.y, dz: dir.z, power, range: Math.max(range, 8), dmg, skill: sp.key, color: sp.col,
+        target: tgt ? { id: tgt.id, kind: tgt.kind, x: tgt.x, y: tgt.y, z: tgt.z, name: tgt.nm, hp: tgt.hp, max: tgt.max, size: tgt.size } : null,
+      });
+    }
+  } catch (e) { }
+  S.aimLock = null;
   flash(0.3 + power * 0.5);
   shakeCanvas(0.5 + power * 0.75);
   Sfx.thump(Math.min(1, power));
@@ -497,6 +545,17 @@ function fireFusion(t, a, b) {
   emit('fusion', { a: SLOT_NUM[a.slot], b: SLOT_NUM[b.slot], power: Math.round(power * 100) / 100, range: Math.round(range * 10) / 10 });
   try { fxFusion(power, range, spA.key, spB.key); } catch (e) { }
   const p = aimEndPoint(range);
+  try {
+    const cam = S.lab?.camera;
+    if (cam && S.realms) {
+      const dir = aimDir(S.dir).clone();
+      const tgt = S.realms.lockTarget(cam.position, dir, 48);
+      if (tgt) { const dx = tgt.x - cam.position.x, dy = tgt.y - cam.position.y, dz = tgt.z - cam.position.z, l = Math.hypot(dx, dy, dz) || 1; dir.set(dx / l, dy / l, dz / l); }
+      S.realms.cast({ x: cam.position.x + dir.x, y: cam.position.y + dir.y, z: cam.position.z + dir.z, dx: dir.x, dy: dir.y, dz: dir.z,
+        power: Math.min(1.4, power), range: range + 4, dmg: (60 + power * 70) * (S.realms.atkMul || 1), skill: 'fusion', color: 0xfff0c0,
+        target: tgt ? { id: tgt.id, kind: tgt.kind, x: tgt.x, y: tgt.y, z: tgt.z, name: tgt.nm, hp: tgt.hp, max: tgt.max, size: tgt.size } : null });
+    }
+  } catch (e) { }
   let hits = 0;
   try {
     hits = S.village?.blast?.(p.x, p.y, p.z, 5.5 + 3.2 * power, 1.9 + power) || 0;
@@ -544,7 +603,7 @@ function doSlash(h) {
   emit('slash', { hits: n, power: Math.round(power * 100) / 100 });
   S.run.hits += 1 + n; S.run.dmg += 14 + Math.round(power * 16);
   if (chargeFor(h.side)) cancelCharge(h);   // 쥔 마법 대신 검기
-  h.chargeAt = now() + 220;
+  h.chargeAt = now() + 320; h.rearmAt = now() + 260;
 }
 
 function onShape(h, shape, t) {
@@ -606,14 +665,25 @@ function onHands(list, ts, ms) {
   if (Number.isFinite(ms)) S.detectMs = ms;
   S.handed = list.length;
   const seen = { Right: false, Left: false };
-  let best = { Right: null, Left: null };
+  const best = { Right: null, Left: null };
+  const valid = [];
   for (const it of list) {
     if (!it || !it.lm || it.lm.length !== 21) continue;
     const side = it.side === 'Left' || it.side === 'Right' ? it.side : '';
     if (!side) continue;
-    const score = it.score || 1;
-    if (!best[side] || score > best[side].score) best[side] = { ...it, score };
+    valid.push({ ...it, side, score: it.score || 1 });
+    if (!best[side] || (it.score || 1) > best[side].score) best[side] = { ...it, side, score: it.score || 1 };
   }
+  // 두 손이 같은 이름으로 와 버리면(가끔 있는 오인) 낮은 쪽을 반대로 돌려 둘 다 쓰게 해요
+  if (valid.length === 2 && valid[0].side === valid[1].side) {
+    const other = valid[0].side === 'Right' ? 'Left' : 'Right';
+    const lo = valid[0].score <= valid[1].score ? valid[0] : valid[1];
+    lo.side = other;
+    best[other] = lo;
+    best[valid[0] === lo ? valid[1].side : valid[0].side] = valid[0] === lo ? valid[1] : valid[0];
+  }
+  S.face.lastLabel = valid.map((v) => `${v.raw || '?'}→${v.side}`).join(' ');
+  for (const v of valid) { const h = S.hands[v.side]; if (h) h.rawLabel = v.raw || ''; }
   for (const side of ['Right', 'Left']) {
     const h = S.hands[side];
     const got = best[side];
@@ -622,14 +692,16 @@ function onHands(list, ts, ms) {
       readHand(h, got.lm, t);
       h.present = true; h.seenAt = t; h.score = got.score; h.frames++;
       if (S.cal.scanning && !S.cal.hand) { S.cal.hN++; S.cal.hSum += h.size; }
-      const raw = shapeOf(h);
+      const raw = h.edge ? h.raw : shapeOf(h);      // 전환 구간이면 직전 모양 유지
       if (raw !== h.raw) {
         h.raw = raw; h.rawAt = t;
-        // 주먹(차징)·새끼손가락(시선)은 그 프레임에 바로 — 손이 늦게 따라오지 않게
-        if (raw === 'fist' || raw === 'pinky') onShape(h, raw, t);
-      } else if (raw !== h.shape && t - h.rawAt > 16) onShape(h, raw, t);
+      } else if (raw !== h.shape) {
+        // 손 떨림으로 같은 동작이 연속 발동하지 않게, 모양이 잠깐 유지된 뒤에만 바꿔요
+        const dwell = raw === 'fist' ? 55 : (raw === 'pinky' ? 90 : 80);
+        if (t - h.rawAt > dwell) onShape(h, raw, t);
+      }
       // 다섯 손가락이면 손등/손바닥 판정을 계속 확인(돌리는 즉시 반영)
-      if (h.shape === 'palm' && h.fingers === 4 && h.thumb) applyWard(h, t);
+      if (h.shape === 'palm' && h.fingers === 4 && h.thumb && !h.edge) applyWard(h, t);
       // 주먹을 쥔 채 빠르게 휘두르면 즉시 검기 (가만히 쥐면 차징)
       if (h.shape === 'fist' && h.charging && chargeFor(side)) {
         const sp = Math.hypot(h.vx, h.vy);
@@ -704,6 +776,72 @@ function applyLookMode() {
   S.manualAt = now();
 }
 
+/* ───────────────────────── 이동·시전 잠금 안전장치 ─────────────────────────
+   스킬을 연달아 쓰다 상태가 남아 이동이 막히는 일을 막아요.
+   · 캐스팅은 최대 2.2초, 차징은 3초에서 스스로 풀려요
+   · 조이스틱을 밀고 있는데 1.6초 동안 한 걸음도 못 가면 잠금을 풀고 살짝 밀어 줘요
+   · 위치에 NaN/Infinity가 들어오면 마지막 안전한 자리로 되돌려요 */
+function castWatchdog(t) {
+  if (!S.castHold) { S.castLockAt = 0; return; }
+  if (!S.castLockAt) S.castLockAt = t;
+  const ch = anyCharge();
+  if (!ch) { S.castHold = false; S.releaseFrames = 3; S.castLockAt = 0; return; }
+  const age = t - (S.charge?.at || S.charge2?.at || t);
+  // 손이 이미 사라졌는데 차징이 남아 있으면 0.4초 뒤 스스로 풀어요 (이동 잠금 방지)
+  const gone = !S.hands[S.charge?.side || S.charge2?.side || 'Right']?.present;
+  if ((gone && age > 420) || age > 1600 || t - S.castLockAt > 1500) {
+    for (const side of ['Right', 'Left']) {
+      const c = chargeFor(side);
+      if (c) { try { fire(S.hands[side], '자동 발동'); } catch (e) { } }
+    }
+    if (S.charge || S.charge2) { S.charge = null; S.charge2 = null; }
+    S.castHold = false; S.releaseFrames = 3; S.capOn = false; S.castLockAt = 0;
+    log('시전 잠금 자동 해제');
+  }
+}
+
+function moveGuard(dt, t) {
+  if (t - (S.mgAt || 0) < 8) return;
+  S.mgAt = t;
+  const lab = S.lab, w = lab?.walker; if (!w || !w.feet) return;
+  const bad = (v) => !Number.isFinite(v);
+  if (bad(w.feet.x) || bad(w.feet.y) || bad(w.feet.z)) {
+    const sp = S.safePos || { x: 0, z: 36 };
+    w.feet.x = sp.x; w.feet.z = sp.z;
+    w.feet.y = lab.world?.ground ? lab.world.ground(sp.x, sp.z) : 0;
+    if (w.vel) { w.vel.x = 0; w.vel.y = 0; w.vel.z = 0; }
+    S.castHold = false; S.releaseFrames = 3; S.charge = null; S.charge2 = null;
+    toast('🧭 위치가 어긋나 마지막 자리로 돌아왔어요', 1600);
+    return;
+  }
+  const g = lab.world?.ground ? lab.world.ground(w.feet.x, w.feet.z) : w.feet.y;
+  if (Number.isFinite(g) && Math.abs(w.feet.y - g) < 2.5) S.safePos = { x: w.feet.x, z: w.feet.z };
+  const want = Math.hypot(S.joy.x, S.joy.y) > 0.2;
+  const sp2 = Math.abs(w.speed || 0) + Math.hypot(w.vel?.x || 0, w.vel?.z || 0);
+  if (want && sp2 < 0.08 && !S.sit) S.stuckAt += dt; else S.stuckAt = 0;
+  if (S.stuckAt > 1.6) {
+    S.stuckAt = 0;
+    S.castHold = false; S.releaseFrames = 4; S.charge = null; S.charge2 = null; S.capOn = false;
+    if (S.sit) setSit(false);
+    if (S.prayer.on) stopPrayer(false);
+    const yaw = w.yaw || 0;
+    const mx = Math.cos(yaw) * S.joy.x + Math.sin(yaw) * S.joy.y;
+    const mz = -Math.sin(yaw) * S.joy.x + Math.cos(yaw) * S.joy.y;
+    w.feet.x += mx * 0.35; w.feet.z += mz * 0.35;
+    w.feet.y = lab.world?.ground ? lab.world.ground(w.feet.x, w.feet.z) : w.feet.y;
+    log('이동 잠금 해제');
+  }
+}
+
+function doDash() {
+  const t = now();
+  if (t < (S.dashCool || 0)) { toast('⚡ 대시 준비 중', 700); return false; }
+  if (S.sit) setSit(false);
+  S.dashAt = t; S.dashFor = 0.24; S.dashCool = t + 2600;
+  buzz([14, 18]);
+  return true;
+}
+
 /* ───────────────────────── 입력 한 겹 ───────────────────────── */
 function applyInput(s, dt) {
   if (!S.lab || !s) return s;
@@ -745,7 +883,15 @@ function applyInput(s, dt) {
   if (S.jumpEdge) { s.jump = true; S.jumpEdge = false; }
   if (S.keys.jump || S.jumpHeld) s.jumpHeld = true;
 
-  // ── 시전 ──
+  // ── 대시(터치 버튼 · 키보드와 같은 길) ──
+  if (S.dashFor > 0) {
+    s.dash = true; s.sprint = true;
+    if (Math.hypot(s.move.x, s.move.y) < 0.05) s.move.y = 1;
+    S.dashFor = Math.max(0, S.dashFor - dt);
+  }
+
+  // ── 시전 ── (잠금이 남지 않게 위에서 한 번 검사해요)
+  castWatchdog(t);
   if (S.castHold) { s.cast = true; S.capOn = true; }
   else if (S.releaseFrames > 0) { s.cast = false; S.releaseFrames--; if (!S.releaseFrames) S.capOn = false; }
 
@@ -785,6 +931,8 @@ function applyInput(s, dt) {
 
   // ── 3인칭·앉은 시점 카메라 ──
   try { updateCamera(dt); } catch (e) { if (!S.camErr) { S.camErr = 1; errLog(e); console.warn('camera:', e); } }
+  // ── 위치·시전 잠금 안전장치 (NaN·잠금이 남아도 다음 프레임에 풀려요) ──
+  try { moveGuard(dt, t); } catch (e) { }
   return s;
 }
 
@@ -1389,6 +1537,11 @@ function inferTick() {
 
 function stopCam() {
   clearInterval(S.tickTimer); S.tickTimer = 0;
+  // 카메라를 끄면 추론 일꾼도 재워요(메모리·CPU 0) — 다시 켜면 새로 만듭니다
+  try { S.worker?.terminate?.(); } catch (e) { }
+  S.worker = null; S.workerReady = false; S.inferBusy = false;
+  try { S.mainDetector?.close?.(); } catch (e) { }
+  S.mainDetector = null;
   if (S.stream) { S.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { } }); S.stream = null; }
   if (S.video) { try { S.video.srcObject = null; } catch (e) { } }
   S.cam = false; S.inferBusy = false;
@@ -1599,7 +1752,7 @@ function updateAuto(t) {
   const lab = S.lab; if (!lab) return;
   const cam = lab.camera, w = lab.walker;
   aimDir(S.dir);
-  const foes = S.village?.foes?.() || [];
+  const foes = (S.village?.foes?.() || []).concat(S.realms?.foes?.() || []);
   let best = null, bs = -1, bd = 0;
   for (let i = 0; i < foes.length; i++) {
     const f = foes[i];
@@ -1614,7 +1767,7 @@ function updateAuto(t) {
   const a = S.auto;
   if (best) {
     a.has = true; a.x = best.x; a.y = best.y; a.z = best.z; a.hp = best.hp; a.max = best.max; a.boss = !!best.boss; a.d = bd;
-    a.nm = best.boss ? (S.village?.story?.bossName || '보스') : '그림자 마물';
+    a.nm = best.nm || (best.boss ? (S.village?.story?.bossName || '보스') : '그림자 마물');
   } else a.has = false;
 }
 
@@ -1762,33 +1915,49 @@ function setFly(on) {
 }
 
 /* ───────────────────────── 품질 (FPS 자동) ───────────────────────── */
+/** 화면 드로잉 버퍼를 장축 RENDER_CAP(1100/1280)px으로 캡 — 태블릿 GPU 부하의 핵심 */
+let fitBusy = false;
+function fitRenderSize(log) {
+  const r = S.lab?.renderer, c = r?.domElement;
+  if (!r || !c || fitBusy) return;
+  fitBusy = true;
+  try {
+    const cw = Math.max(1, c.clientWidth || innerWidth || 1);
+    const ch = Math.max(1, c.clientHeight || innerHeight || 1);
+    const long = Math.max(cw, ch);
+    const cap = S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal;
+    const dprMax = S.ultra ? 0.9 : 1.0;
+    let pr = Math.min(devicePixelRatio || 1, dprMax, cap / long, DPR_MAX);
+    // 자동 품질이 단계를 내리면 그만큼 더 낮춰요 (캡 안에서만)
+    if (S.qMode === 0) pr = Math.max(S.dprMin, pr * [1, 0.92, 0.86, 0.8, 0.75][clamp(S.level, 0, 4)]);
+    // 📱 동적 해상도: 폰이 버벅이면 0.6배까지 스스로 낮춰 프레임을 지켜요
+    pr *= clamp(S.dyn || 1, 0.62, 1);
+    pr = Math.max(0.5, Math.min(pr, 1));
+    if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
+    r.setSize(cw, ch, false);
+    S.dpr = pr;
+    postFit(true);
+    if (log) log(`해상도 캡 · ${Math.round(cw * pr)}×${Math.round(ch * pr)} (DPR ${pr.toFixed(2)})`);
+  } catch (e) { } finally { fitBusy = false; }
+}
+
+function setUltra(on) {
+  S.ultra = !!on;
+  S.level = 0;
+  applyQuality(true);
+  const b = document.querySelector('#hm-menu [data-mode="ultra"]');
+  toast(S.ultra ? '⚡ 초경량 · 패드에서도 가볍게 (해상도 캡 · 그림자 끔 · 손 15fps)' : '✨ 일반 · 그림자와 해상도를 조금 더', 2100);
+  log(S.ultra ? '초경량 켬' : '일반 화질');
+}
+
 function applyQuality(force) {
   const r = S.lab?.renderer; if (!r) return;
-  const dpr = Math.min(devicePixelRatio || 1, 3);
-  let pr;
-  if (S.qMode === 1) pr = Math.min(dpr, 0.8);
-  else if (S.qMode === 2) pr = Math.min(dpr, 1.25);
-  else {
-    // 기본은 낮게(0.8~0.9): 폰 WebView에서 처음부터 부드럽게
-    const base = Math.min(dpr, S.dprCap);
-    const byLevel = [1, 0.86, 0.78, 0.7, 0.62][clamp(S.level, 0, 4)];
-    pr = Math.max(S.dprMin, Math.min(base, base * byLevel));
-  }
-  S.dpr = Math.min(pr, DPR_MAX);      // 어떤 설정에서도 1.25배를 넘기지 않아요
-  try {
-    r.setPixelRatio(S.dpr);
-    // 해상도를 바꾸면 게임의 후처리 판(render target)도 새 크기로 다시 잡아야 해요.
-    // (이걸 빼면 후처리 판과 화면 크기가 어긋나 화면이 새까맣게 나와요)
-    window.dispatchEvent(new Event('resize'));
-    postFit(true);
-  } catch (e) { }
-  // 그림자: 실시간 그림자 맵은 끄고, 발밑에 가짜 타원 그림자만 둡니다(기본).
-  // 화질 '선명하게'를 골랐을 때만 진짜 그림자를 켜요 — 그림자 맵은 장면을 한 번 더 그리는 셈이라 폰에서 가장 비싼 옵션이에요.
-  const wantShadow = S.qMode === 2;
+  fitRenderSize(force ? null : null);
+  // 그림자: 실시간 그림자 맵은 끄고, 발밑 가짜 타원 그림자만 둬요(기본). '선명하게'만 진짜 그림자.
+  const wantShadow = !S.ultra && S.qMode === 2;
   if (r.shadowMap && r.shadowMap.enabled !== wantShadow) {
     r.shadowMap.enabled = wantShadow;
     r.shadowMap.needsUpdate = true;
-    S.shadowOn = wantShadow;
   }
   S.shadowOn = wantShadow;
   if (wantShadow && !S.shadowShrunk) {
@@ -1802,20 +1971,23 @@ function applyQuality(force) {
     S.shadowShrunk = true;
   }
   // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한)
-  S.particleCap = [900, 760, 620, 480, 380][clamp(S.level, 0, 4)];
-  // 손 추론 간격: 화면 그리기(60fps)와 분리해 15~20fps(50~66ms)로만 돌려요 — 카메라 추론이 렌더를 잡아먹지 않게.
-  S.inferEvery = [50, 54, 58, 62, 66][clamp(S.level, 0, 4)];
-  // 가시거리
-  const far = [6000, 5200, 4200, 3400, 2600][clamp(S.level, 0, 4)];
+  S.particleCap = S.ultra ? [420, 380, 340, 300, 260][clamp(S.level, 0, 4)] : [900, 760, 620, 480, 380][clamp(S.level, 0, 4)];
+  // 손 추론 간격: 화면 그리기(60fps)와 분리 — 초경량은 66~80ms로 더 느긋하게
+  S.inferEvery = S.ultra ? [66, 70, 74, 78, 82][clamp(S.level, 0, 4)] : [50, 54, 58, 62, 66][clamp(S.level, 0, 4)];
+  // 가시거리 — 멀리 있는 다른 마을은 어차피 컬링하니 안개 끝만 줄여요
+  const far = S.ultra ? [3200, 3000, 2800, 2600, 2400][clamp(S.level, 0, 4)] : [6000, 5200, 4200, 3400, 2600][clamp(S.level, 0, 4)];
   if (S.lab?.camera && S.lab.camera.far !== far) { S.lab.camera.far = far; S.lab.camera.updateProjectionMatrix(); }
   S.far = far;
   fitSky();
-  // 마을 디테일
+  // 마을·바깥 지역 디테일/가시 반경
   try { S.village?.setDetail?.(S.level); } catch (e) { }
+  try { S.realms?.setUltra?.(S.ultra); } catch (e) { }
   const btn = document.querySelector('#hm-menu [data-mode="quality"] small');
   if (btn) btn.textContent = Q_KR[S.qMode];
-  try { localStorage.setItem(LS.q, String(S.qMode)); localStorage.setItem('sword.level', String(S.level)); } catch (e) { }
-  if (force) log(`품질 · ${Q_KR[S.qMode]} (DPR ${pr.toFixed(2)}, 단계 ${S.level})`);
+  const ub = $('hm-btn-ultra'), nb = $('hm-btn-normal');
+  ub?.classList.toggle('on', S.ultra); nb?.classList.toggle('on', !S.ultra);
+  if (force) log(`품질 · ${S.ultra ? '⚡초경량' : '✨일반'} (DPR ${S.dpr.toFixed(2)}, 단계 ${S.level})`);
+  try { localStorage.setItem(LS.q, String(S.qMode)); localStorage.setItem('sword.level', String(S.level)); localStorage.setItem(LS.ultra, S.ultra ? '1' : '0'); } catch (e) { }
 }
 
 function watchQuality(dt) {
@@ -1826,9 +1998,35 @@ function watchQuality(dt) {
   if (t - S.fpsAt > 1000) { S.fps = Math.round((S.fpsN * 1000) / (t - S.fpsAt)); S.fpsN = 0; S.fpsAt = t; }
   if (S.qMode !== 0) return;
   const ms = S.fpsAvg;
-  if (ms > 23) { S.slowAt += dt; S.fastAt = 0; } else if (ms < 13.5) { S.fastAt += dt; S.slowAt = 0; } else { S.slowAt = Math.max(0, S.slowAt - dt); }
+  if (ms > 28.5) { S.slowAt += dt; S.fastAt = 0; } else if (ms < 13.5) { S.fastAt += dt; S.slowAt = 0; } else { S.slowAt = Math.max(0, S.slowAt - dt); }
+  // 동적 해상도(0.62~1.0) — 40fps 미만이 1.2초 이어지면 조금씩 낮추고, 60fps 근처가 6초 이어지면 되돌려요
+  S.dyn = S.dyn || 1;
+  if (ms > 25 && S.dyn > 0.62) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 1.2) { S.dynAt = 0; S.dyn = Math.max(0.62, +(S.dyn - 0.08).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
+  else if (ms < 17.5 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 5) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.06).toFixed(2)); fitRenderSize(); } }
+  else { S.dynAt = 0; S.dynUpAt = 0; }
   if (S.slowAt > 1.4 && S.level < 4) { S.level++; S.slowAt = 0; applyQuality(); log(`자동 품질 ↓ 단계 ${S.level}`); }
   else if (S.fastAt > 7 && S.level > 0) { S.level--; S.fastAt = 0; applyQuality(); log(`자동 품질 ↑ 단계 ${S.level}`); }
+}
+
+/* ───────────────────────── 지역 · 대시 HUD ───────────────────────── */
+let regionTxt = '';
+function paintRegion() {
+  const el = $('hm-region'); if (!el) return;
+  const r = S.realms?.regions?.find((q) => q.id === S.realms.state.active);
+  const nm = $('hm-region-nm');
+  if (r && nm) {
+    const txt = `${r.em} ${r.name}`;
+    if (txt !== regionTxt) { regionTxt = txt; nm.textContent = txt; }
+  }
+  el.style.display = r ? '' : 'none';
+}
+function paintDash() {
+  const b = document.querySelector('#hm-actions [data-act="dash"]');
+  if (!b) return;
+  const left = Math.max(0, (S.dashCool || 0) - now());
+  b.classList.toggle('cool', left > 0);
+  const sm = b.querySelector('small');
+  if (sm) sm.textContent = left > 0 ? `${(left / 1000).toFixed(1)}s` : '대시';
 }
 
 /* ───────────────────────── 디버그 ───────────────────────── */
@@ -1842,11 +2040,13 @@ function paintDebug() {
   el.innerHTML =
     `<b>FPS</b> ${S.fps} · ${S.fpsAvg.toFixed(0)}ms · DPR ${S.dpr.toFixed(2)} · 단계 ${S.level} · ${Q_KR[S.qMode]}<br>` +
     `<b>손</b> ${seen ? '●' : '○'} ${S.handed}개 · 추론 ${S.detectMs}ms/${S.inferEvery}ms · ${S.workerReady ? '일꾼' : '본체'}<br>` +
+    `<b>얼굴</b> ${S.face.on ? `켬 yaw ${S.face.yaw.toFixed(2)}·pitch ${S.face.pitch.toFixed(2)} w ${(S.face.w * 100).toFixed(0)}%${S.face.bad ? ' · 모델없음' : ''}` : '끔'} · 손 반전 ${S.flipHand ? '켬' : '끔'} · MP ${S.face.lastLabel || '-'}<br>` +
     `<b>R</b> ${r.present ? `${r.fingers}손가락 ${r.shape}${r.face > 0 ? ' 손바닥' : r.face < 0 ? ' 손등' : ''}` : '없음'} · 칸 ${r.loaded >= 0 ? SLOT_NUM[r.loaded] : '-'}<br>` +
     `<b>L</b> ${l.present ? `${l.fingers}손가락 ${l.shape}${l.face > 0 ? ' 손바닥' : l.face < 0 ? ' 손등' : ''}` : '없음'} · 칸 ${l.loaded >= 0 ? SLOT_NUM[l.loaded] : '-'}<br>` +
     `<b>사거리</b> ${S.range.toFixed(1)}m ×${S.rangeMul.toFixed(2)} · <b>결계</b> ${S.wardOn ? '켬' : '끔'} · 시선 ${S.lookMode ? '자유' : '-'} · 콤보 ${S.combo}<br>` +
     `<b>마을</b> ${S.village?.count ?? 0}블록 (${S.village?.awake ?? 0}움직임) · 평화 ${Math.round(S.peace)}% · 처치 ${S.kills} · 마물 ${S.village?.threats ?? 0}<br>` +
     `<b>여행</b> ${S.village?.story?.ch || '-'} ${S.village?.story ? `${S.village.story.got}/${S.village.story.need}` : ''} · 날씨 ${WK[S.weather] || S.weather} · 얼굴 ${S.face.on ? '켬' : '끔'}<br>` +
+    (S.realms ? `<b>모험</b> Lv.${S.realms.stats.lv} · ${Math.round(S.realms.stats.exp)}/${S.realms.expNeed} · ATK +${S.realms.atkPct}% · ${S.realms.state.active} · 탄 ${S.realms.shots.filter((q) => q.on).length}<br>` : '') +
     `<b>이펙트</b> ${sp?.busy ?? 0} · 파티클 ${S.lab?.fx?.count ?? 0} · 시야 ${S.far}<br>` +
     `<span class="log">${S.logs.join('<br>')}</span>`;
 }
@@ -1870,7 +2070,7 @@ function frame() {
     paintCursors(t);
     updateFx(dt);
     if (S.rain) updateRain(dt);
-    if (S.face.on || S.cal.scanning) faceTick();
+    if (S.face.on || S.cal.scanning) { faceTick(); faceStream(); }
     watchMagic(dt);
     updateLock(t);
     watchParry(t);
@@ -1878,6 +2078,10 @@ function frame() {
     if (S.cal.scanning) { paintScan(); if (t >= S.cal.endAt) finishScan(false); }
     if (S.pet.g) { updatePet(dt); paintPet(t); petThink(t); }
     if (S.village) S.village.update(dt);
+    if (S.realms) { try { S.realms.update(dt); } catch (e) { if (!S.realmErr) { S.realmErr = 1; errLog(e); } } }
+    if (S.advUI) { try { S.advUI.tick(dt); } catch (e) { } }
+    try { moveGuard(dt, t); } catch (e) { }
+    if (t - (S.regionAt || 0) > 260) { S.regionAt = t; paintRegion(); paintDash(); }
     if (t - (S.storyAt || 0) > 150) { S.storyAt = t; paintStory(); paintFoes(); }
     paintNpc();
     if (t - (S.windAt || 0) > 220) {
@@ -1981,6 +2185,7 @@ function bindActions() {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
       b.classList.add('down');
+      if (act === 'dash') { doDash(); }
       if (act === 'run') { S.keys.run = true; if (S.sit) setSit(false); }
       if (act === 'jump') {
         if (S.sit) setSit(false);
@@ -2022,6 +2227,19 @@ function bindMenu() {
     e.preventDefault(); e.stopPropagation();
     const m = b.dataset.mode;
     if (m === 'quality') { S.qMode = (S.qMode + 1) % 3; S.level = 0; applyQuality(true); toast(`화질 · ${Q_KR[S.qMode]}`, 1100); return; }
+    if (m === 'ultra' || m === 'normal') { setUltra(m === 'ultra'); return; }
+    if (m === 'fliphand') {
+      S.flipHand = !S.flipHand;
+      try { localStorage.setItem(LS.flip, S.flipHand ? '1' : '0'); } catch (e) { }
+      const lb = $('hm-flip-label'); if (lb) lb.textContent = S.flipHand ? '좌우 반전 켬' : '손 좌우 반전';
+      const fb = $('hm-btn-flip'); fb?.classList.toggle('on', S.flipHand);
+      try { S.worker?.postMessage({ t: 'flip', on: S.flipHand }); } catch (e) { }
+      toast(S.flipHand ? '🖐️ 손 좌우를 뒤집었어요 · 실제 손과 카드가 맞는지 보세요' : '🖐️ 손 좌우 반전을 껐어요', 2100);
+      return;
+    }
+    if (m === 'book') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openBook(); return; }
+    if (m === 'bag') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openBag(); return; }
+    if (m === 'map') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openMap(); return; }
     if (m === 'view') { toggleView(); return; }
     if (m === 'cam') { S.cam ? stopCam() : startCam(); return; }
     if (m === 'full') { toggleFull(); return; }
@@ -2196,6 +2414,12 @@ function bindJoystick() {
   zone.addEventListener('pointermove', (e) => { if (id === e.pointerId) { move(e.clientX, e.clientY); e.preventDefault(); } });
   zone.addEventListener('pointerup', up);
   zone.addEventListener('pointercancel', up);
+  zone.addEventListener('lostpointercapture', up);
+  const resetJoy = () => { if (id !== null) { id = null; S.joy.id = null; S.joy.x = S.joy.y = 0; knob.style.transform = 'translate3d(0,0,0)'; joy.classList.remove('on', 'sprint'); } };
+  window.addEventListener('blur', resetJoy);
+  document.addEventListener('visibilitychange', resetJoy);
+  addEventListener('pointerup', (e) => { if (e.pointerId === id) up(e); });
+  addEventListener('pointercancel', (e) => { if (e.pointerId === id) up(e); });
 }
 
 /* ───────────────────────── 화면 끌어 시선 · 톡 눌러 시전 ───────────────────────── */
@@ -2576,7 +2800,11 @@ function stopFace() {
 }
 function toggleFace() { if (S.face.on) stopFace(); else startFace(); }
 
-/** 일꾼(또는 본체)에서 온 얼굴 한 장 — 거울 좌표로 바꾸고, 스캔·시선에 나눠 써요 */
+/** 일꾼(또는 본체)에서 온 얼굴 한 장 — 거울 좌표로 바꾸고, 스캔·시선에 나눠 써요.
+    거리와 무관하게 만들려고 두 신호를 합쳐요:
+      ① 코끝이 두 눈 중점에서 벗어난 정도 ÷ 눈 거리
+      ② 두 눈 중점이 얼굴 바운딩박스 중심에서 벗어난 정도 ÷ 얼굴 폭(높이)
+    작은 얼굴(패드 거치대·멀리서)에서도 ②가 좌우를 살려 주고, ①이 미세한 고개 돌림을 잡아 줘요. */
 function onFace(d) {
   if (!d) return;
   const f = S.face;
@@ -2586,27 +2814,57 @@ function onFace(d) {
     return;
   }
   f.miss = 0;
+  // 두 신호를 하나로 (0.62 : 0.95 — 바운딩박스 신호가 작은 얼굴에서 더 안정적이에요)
+  const ySig = (Number.isFinite(d.yaw) ? d.yaw : 0) * 0.62 + (Number.isFinite(d.yaw2) ? d.yaw2 : 0) * 0.95;
+  const pSig = (Number.isFinite(d.pitch) ? d.pitch : 0) * 0.62 + (Number.isFinite(d.pitch2) ? d.pitch2 : 0) * 0.9;
   const cx = 1 - d.x, cy = d.y;
+  if (Number.isFinite(d.w)) f.w = d.w;
+  if (Number.isFinite(d.h)) f.h = d.h;
   if (S.cal.scanning) {
     S.cal.fN++; S.cal.fx += (cx - S.cal.fx) / S.cal.fN; S.cal.fy += (cy - S.cal.fy) / S.cal.fN;
-    S.cal.fw = d.w; S.cal.yaw0 += (d.yaw - S.cal.yaw0) / S.cal.fN; S.cal.pitch0 += (d.pitch - S.cal.pitch0) / S.cal.fN;
+    S.cal.fw = d.w; S.cal.fh = d.h;
+    S.cal.yaw0 += (ySig - S.cal.yaw0) / S.cal.fN; S.cal.pitch0 += (pSig - S.cal.pitch0) / S.cal.fN;
   }
   if (!f.on) return;
   const n0 = S.cal.n0;
-  if (!f.neutral) f.neutral = { x: cx, y: cy, y: d.yaw, p: d.pitch };
+  if (!f.neutral) f.neutral = { x: cx, y: cy, yaw: ySig, p: pSig };
   else {
-    f.neutral.x = lerp(f.neutral.x, cx, 0.002); f.neutral.y = lerp(f.neutral.y, cy, 0.002);
-    f.neutral.yaw = lerp(f.neutral.yaw, d.yaw, 0.0025); f.neutral.p = lerp(f.neutral.p, d.pitch, 0.0025);
+    // 기준 자세는 아주 천천히만 따라가요(고개를 돌린 것과 '원래 자세'를 구분)
+    const drift = f.miss ? 0.004 : 0.0022;
+    f.neutral.x = lerp(f.neutral.x, cx, drift); f.neutral.y = lerp(f.neutral.y, cy, drift);
+    f.neutral.yaw = lerp(f.neutral.yaw, ySig, drift * 1.2); f.neutral.p = lerp(f.neutral.p, pSig, drift * 1.2);
   }
-  const by = n0 ? n0.yaw : f.neutral.yaw, bp = n0 ? n0.pitch : f.neutral.p;
-  const gainY = n0 && n0.w > 0.08 ? 1.75 : 2.1;
-  let yawW = clamp(-(d.yaw - by) * gainY, -0.72, 0.72);      // 고개를 돌린 쪽으로
-  let pitchW = clamp((d.pitch - bp) * 1.55, -0.46, 0.46);    // 고개를 올리면 위로(+look.y = 아래)
-  if (Math.abs(yawW) < 0.025) yawW = 0;
-  if (Math.abs(pitchW) < 0.025) pitchW = 0;
-  f.yaw += (yawW - f.yaw) * 0.42;
-  f.pitch += (pitchW - f.pitch) * 0.42;
+  const by = Number.isFinite(n0?.yaw) ? n0.yaw : f.neutral.yaw;
+  const bp = Number.isFinite(n0?.pitch) ? n0.pitch : f.neutral.p;
+  // 감도: 살짝만 돌려도 따라가게 크게. 데드존은 아주 작게.
+  let yawW = clamp(-(ySig - by) * 2.9, -0.95, 0.95);
+  let pitchW = clamp((pSig - bp) * 2.7, -0.52, 0.52);
+  // 고개를 숙이면 좌우 측정이 눌리므로 그만큼 보정해요(한 축만 도는 증상 방지)
+  yawW /= Math.max(0.62, Math.cos(pitchW));
+  if (Math.abs(yawW) < 0.004) yawW = 0;
+  if (Math.abs(pitchW) < 0.004) pitchW = 0;
+  // EMA 스무딩(떨림만 억제, 반응은 빠르게)
+  const alpha = clamp((now() - (f.lastMsg || 0)) / 90, 0.35, 0.62);
+  f.lastMsg = now();
+  f.yaw += (yawW - f.yaw) * alpha;
+  f.pitch += (pitchW - f.pitch) * alpha;
   f.seen = now();
+}
+
+/* 얼굴 전용 그림 흐름 — 손 추론이 바쁘거나 15fps로 느려도 얼굴은 따로 9~12fps로 계속 봐요.
+   (초경량에서도 얼굴이 멈추거나 한 축만 돌지 않게 하는 핵심) */
+let lastFaceImg = 0;
+function faceStream() {
+  if (!(S.face.on || S.cal.scanning)) return;
+  if (!S.workerReady || !S.worker) return;
+  const v = S.video;
+  if (!v || v.readyState < 2 || !v.videoWidth) return;
+  const t = now();
+  if (t - lastFaceImg < (S.ultra ? 112 : 84)) return;
+  lastFaceImg = t;
+  createImageBitmap(v, { resizeWidth: 256, resizeHeight: 192, resizeQuality: 'low' })
+    .then((bmp) => { if (S.worker) S.worker.postMessage({ t: 'faceimg', bmp, ts: t }, [bmp]); else bmp.close?.(); })
+    .catch(() => { });
 }
 
 /** 손 인식이 없어 본체에서 얼굴을 볼 때만 (일꾼이 있으면 일꾼이 해요) */
@@ -2615,7 +2873,7 @@ function faceTick() {
   if (!S.face.main || !f.det || !S.video || S.video.readyState < 2) return;
   const t = now(); if (t - f.at < 110) return;
   f.at = t;
-  if (!f.cv) { f.cv = document.createElement('canvas'); f.cv.width = 160; f.cv.height = 120; }
+  if (!f.cv) { f.cv = document.createElement('canvas'); f.cv.width = 256; f.cv.height = 192; }
   const c = f.cv, g = c.getContext('2d');
   try { g.drawImage(S.video, 0, 0, c.width, c.height); } catch (e) { return; }
   try {
@@ -2627,7 +2885,12 @@ function faceTick() {
     const L = lm[33], R = lm[263], N = lm[1];
     const mx = (L.x + R.x) / 2, my = (L.y + R.y) / 2;
     const eye = Math.hypot(R.x - L.x, R.y - L.y) || 0.001;
-    onFace({ seen: true, x: (minX + maxX) / 2, y: (minY + maxY) / 2, w: maxX - minX, yaw: (N.x - mx) / eye, pitch: (N.y - my) / eye });
+    const bw = Math.max(0.001, maxX - minX), bh = Math.max(0.001, maxY - minY);
+    onFace({
+      seen: true, x: (minX + maxX) / 2, y: (minY + maxY) / 2, w: bw, h: bh, eye,
+      yaw: (N.x - mx) / eye, pitch: (N.y - my) / eye,
+      yaw2: ((mx - (minX + maxX) / 2) / bw) * 2, pitch2: ((my - (minY + maxY) / 2) / bh) * 2,
+    });
   } catch (e) { }
 }
 
@@ -3035,9 +3298,11 @@ async function boot() {
   const lab = await waitLab();
   if (!lab || S.disposed) return;
   S.lab = lab; S.THREE = lab.THREE;
+  // 🌍 넓은 월드: 원본은 고향 반경 84m 밖을 막아 두었어요. 다섯 마을을 여행할 수 있게 울타리를 넓혀요.
+  try { if (lab.world && Number.isFinite(lab.world.edge)) lab.world.edge = 300; } catch (e) { }
   S.v3 = new S.THREE.Vector3(); S.v3b = new S.THREE.Vector3(); S.dir = new S.THREE.Vector3();
   S.charKey = S.charKey || 'grum';
-  try { lab.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 0.9, DPR_MAX)); } catch (e) { }
+  try { fitRenderSize(); } catch (e) { }
 
   // 우리가 얹는 마을·VRM만 빛을 받으니, 그 둘을 위한 하늘빛을 따로 넣어요
   try {
@@ -3116,7 +3381,44 @@ async function boot() {
     } catch (e) { console.warn('village:', e); }
   }
 
+  // ⚔️ 넓은 월드: 5개 마을 · 동물/요괴 · NPC 대결 · 성장 저장 (모두 이 모듈 안에서)
+  try {
+    S.realms = createRealms({
+      THREE: lab.THREE, scene: lab.scene, world: lab.world,
+      groundY: (x, z) => lab.world.ground(x, z),
+      player: () => lab.walker.feet,
+      village: S.village,
+      guard: () => ({ ward: !!S.wardOn, dash: (S.dashFor || 0) > 0 }),
+      onEvent: (kind, d) => { try { S.advUI?.onEvent(kind, d); } catch (e) { } },
+    });
+    const rs = S.realms.stats;
+    if (Array.isArray(rs.slots) && rs.slots.length === 8 && rs.slots.every((n) => Number.isInteger(n) && n >= 0 && n < SPELLS.length)) S.slots = rs.slots.slice();
+    S.advUI = mountAdventureUI({
+      THREE: lab.THREE, realms: S.realms, get: () => S, skills: SPELLS,
+      onChoose: (i, idx) => {
+        S.slots[i] = idx; saveSlots();
+        if (S.realms) S.realms.stats.slots = S.slots.slice();
+        S.realms?.save();
+        selectSpell(i);
+      },
+      onTeleport: (id) => { S.realms?.teleportTo(id); },
+    });
+    const oldStory = $('hm-story'); if (oldStory) oldStory.style.display = 'none';   // 새 📜 목표 칩으로 대체
+    $('hm-book-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBook(); });
+    $('hm-bag-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBag(); });
+    $('hm-map-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openMap(); });
+  } catch (e) { console.warn('realms:', e); errLog(e); }
+
   S.chars = createCharacters({ THREE: lab.THREE, scene: lab.scene, lab });
+  // 내 VRM이 준비되면 한 번만 복제해 NPC '챔피언'으로 세워요 (추가 다운로드 0)
+  const vrmTry = setInterval(() => {
+    if (S.disposed) return clearInterval(vrmTry);
+    if (!S.realms || !S.chars?.state?.ready || !S.chars.root) return;
+    clearInterval(vrmTry);
+    import('three/addons/utils/SkeletonUtils.js')
+      .then((SU) => S.realms.upgradeNpcVrm({ THREE: lab.THREE, source: S.chars.root, SkeletonUtils: SU }))
+      .catch(() => { });
+  }, 900);
 
   // 발밑 가짜 그림자 — 진짜 그림자 맵을 끄는 대신, 캐릭터가 땅에 붙어 보이게.
   try {
@@ -3157,10 +3459,18 @@ async function boot() {
   paintUp();
   paintGuard();
 
-  applyQuality();
+  // 저장된 모험(위치·Lv·뺏은 스킬) 이어서
+  try {
+    if (S.realms?.stats.x != null) setTimeout(() => { try { S.realms.applySavedPosition(); } catch (e) { } }, 2600);
+  } catch (e) { }
+
+  applyQuality(true);
   fitSky();
   layoutHud();
-  addEventListener('resize', () => { layoutHud(); fitSky(); });
+  addEventListener('resize', () => { layoutHud(); fitSky(); setTimeout(() => fitRenderSize(), 60); });
+  const fb = $('hm-btn-flip'); if (fb) { fb.classList.toggle('on', S.flipHand); const fl = $('hm-flip-label'); if (fl) fl.textContent = S.flipHand ? '좌우 반전 켬' : '손 좌우 반전'; }
+  $('hm-btn-ultra')?.classList.toggle('on', S.ultra);
+  $('hm-btn-normal')?.classList.toggle('on', !S.ultra);
   let w0 = 'clear';
   try { w0 = localStorage.getItem('sword.weather') || 'clear'; } catch (e) { }
   setWeather(WEATHER[w0] ? w0 : 'clear', true);
@@ -3170,9 +3480,25 @@ async function boot() {
   // 오프닝 없이 바로: 게임이 스스로 '시작할 수 있는 상태'(begin)가 되면 그때 들어가요.
   // (게임은 첫 프레임 예열·셰이더 컴파일이 끝나야 begin을 만들어요 — 기기에 따라 몇 초 걸릴 수 있어요)
   // begin이 아직 없으면 게임이 스스로 시작하도록 '누름' 신호(mousedown)도 보내요.
-  let beginTries = 0;
+  let beginTries = 0, kicking = false;
   const kick = () => {
+    if (kicking) return false;                        // 캔버스에 보낸 눌림이 window로 되돌아와 무한 반복하지 않게
+    kicking = true;
+    try { return kickOnce(); } finally { setTimeout(() => { kicking = false; }, 0); }
+  };
+  const kickOnce = () => {
     try { const b = (window.lab || {}).begin; if (typeof b === 'function') { b(); return true; } } catch (e) { }
+    // 게임 입력은 캔버스에 붙어 있어요 — window가 아니라 캔버스로 눌림 신호를 보내야 시작해요
+    try {
+      const c = (window.lab || {}).renderer?.domElement;
+      if (c) {
+        const opt = { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, pointerType: 'touch', clientX: innerWidth / 2, clientY: innerHeight / 2 };
+        try { c.dispatchEvent(new PointerEvent('pointerdown', opt)); } catch (e) { }
+        try { c.dispatchEvent(new MouseEvent('mousedown', opt)); } catch (e) { }
+        try { c.dispatchEvent(new Event('touchstart', { bubbles: true })); } catch (e) { }
+        return true;
+      }
+    } catch (e) { }
     try { window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })); return true; } catch (e) { return false; }
   };
   const showGame = () => {
@@ -3193,9 +3519,11 @@ async function boot() {
       showGame();
       return;
     }
-    // 아직 셰이더 예열 중: 눌림 신호만 보내 두고 기다려요 (터치로도) — 셋업이 끝나면 begin 이 생겨요
+    // 아직 셰이더 예열 중: 눌림 신호만 보내 두고 기다려요 (터치로도)
     kick();
     if (++beginTries === 30) log('게임 시작을 기다리는 중…');
+    // 1.2초가 지나도 막이 남아 있으면 게임은 이미 돌고 있는 것이니 막을 걷어요
+    if (beginTries === 6) showGame();
     setTimeout(beginWhenReady, beginTries < 40 ? 200 : 600);
   };
   beginWhenReady();
@@ -3207,7 +3535,7 @@ async function boot() {
     if (typeof window.lab?.begin === 'function') { try { window.lab.begin(); } catch (e) { } showGame(); clearInterval(watchBegin); }
   }, 250);
   // 첫 터치에도 한 번 더 시작 신호 (터치만 있는 기기에서 게임이 시작되도록)
-  const firstKick = () => { if (!S.startedAt) kick(); };
+  const firstKick = (e) => { if (e && e.isTrusted === false) return; if (!S.startedAt) kick(); };
   window.addEventListener('pointerdown', firstKick, { passive: true });
   // 어떤 이유로 게임 시작이 늦어도 9초 뒤에는 막을 걷어요(화면이 영영 가려지지 않게)
   setTimeout(() => { const v = $('hm-load'); if (v && !v.classList.contains('gone')) { v.classList.add('gone'); setTimeout(() => { v.style.display = 'none'; }, 800); } }, 9000);
@@ -3274,7 +3602,9 @@ function snapshot() {
     dbg: { coolRaw: Array.from(S.cool, (v) => Math.round(v)), now: Math.round(now()), loaded: [S.hands.Right.loaded, S.hands.Left.loaded], boost: +(S.boost || 0).toFixed(2), chg: [S.charge && { side: S.charge.side, slot: S.charge.slot }, S.charge2 && { side: S.charge2.side, slot: S.charge2.slot }], hR: { shape: S.hands.Right.shape, raw: S.hands.Right.raw, chg: !!S.hands.Right.charging, at: Math.round(S.hands.Right.rawAt), present: S.hands.Right.present }, hL: { shape: S.hands.Left.shape, raw: S.hands.Left.raw, chg: !!S.hands.Left.charging, at: Math.round(S.hands.Left.rawAt), present: S.hands.Left.present }, logs: S.logs.slice(0, 3), frames: S.frames || 0 },
     story: S.village?.story || null,
     boss: S.village?.boss || null,
-    q: { fps: S.fps, dpr: +S.dpr.toFixed(2), level: S.level, mode: Q_KR[S.qMode], infer: S.inferEvery },
+    q: { fps: S.fps, dpr: +S.dpr.toFixed(2), level: S.level, mode: Q_KR[S.qMode], infer: S.inferEvery, ultra: S.ultra, cap: S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal },
+    rpg: S.realms ? { ...S.realms.debug.dump() } : null,
+    faceGaze: S.face.on ? { on: true, yaw: +S.face.yaw.toFixed(3), pitch: +S.face.pitch.toFixed(3), w: +(S.face.w || 0).toFixed(3) } : { on: false },
   };
 }
 
@@ -3301,7 +3631,7 @@ function api() {
       go(name) {
         const r = S.village?.regions?.[name]; if (!r) return null;
         const g = S.lab.world.ground(r.x, r.z);
-        S.lab.teleport(r.x, g, r.x + Math.sin(0.6), r.z + 6 + Math.cos(0.6));
+        S.lab.teleport(r.x, r.z, r.x + Math.sin(0.6), r.z + Math.cos(0.6));
         return { x: r.x, z: r.z, y: g };
       },
     },
@@ -3312,6 +3642,27 @@ function api() {
     sit: setSit, fly: setFly, look: (on) => setLookMode(!!on, S.hands.Right),
     weather: (k) => { setWeather(k, true); return S.weather; },
     face: () => { toggleFace(); return !!S.face.on; },
+    faceToggle: (on) => { if (on && !S.face.on) startFace(true); else if (!on && S.face.on) stopFace(); return !!S.face.on; },
+    faceFeed: (d) => { onFace(d || { seen: false }); return { yaw: +S.face.yaw.toFixed(3), pitch: +S.face.pitch.toFixed(3), on: !!S.face.on }; },
+    // 검사용: 카메라 없이 얼굴 시선 계산만 확인 (기준 자세 → 좌우/상하 한 번)
+    faceSim: (yaw = 0.12, pitch = 0.08) => {
+      const old = S.face.on; S.face.on = true; S.face.neutral = null; S.cal.n0 = null;
+      const base = { seen: true, x: 0.5, y: 0.45, w: 0.12, h: 0.16, yaw: 0, yaw2: 0, pitch: 0, pitch2: 0 };
+      onFace(base); onFace(base);
+      const moved = { ...base, yaw, yaw2: yaw, pitch, pitch2: pitch };
+      onFace(moved); onFace(moved); onFace(moved);
+      const out = { yaw: +S.face.yaw.toFixed(3), pitch: +S.face.pitch.toFixed(3) };
+      S.face.on = old;
+      return out;
+    },
+    flip: (on) => { S.flipHand = typeof on === 'boolean' ? on : !S.flipHand; try { S.worker?.postMessage({ t: 'flip', on: S.flipHand }); } catch (e) { } try { localStorage.setItem(LS.flip, S.flipHand ? '1' : '0'); } catch (e) { } return S.flipHand; },
+    ultra: (on) => { setUltra(typeof on === 'boolean' ? on : !S.ultra); return S.ultra; },
+    dash: () => doDash(),
+    book: (on) => { if (on === false) S.advUI?.closeAll(); else S.advUI?.openBook(); return true; },
+    bag: (on) => { if (on === false) S.advUI?.closeAll(); else S.advUI?.openBag(); return true; },
+    map: (on) => { if (on === false) S.advUI?.closeAll(); else S.advUI?.openMap(); return true; },
+    get realms() { return S.realms; },
+    get adv() { return S.advUI; },
     story: () => S.village?.story || null,
     foes: () => S.village?.foes?.() || [],
     slash: () => { doSlash(S.hands.Right); return true; },
@@ -3350,6 +3701,7 @@ function api() {
         if (S.lab?.step) S.lab.step(dt, 1);
         else applyInput({ move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, cast: null }, dt);
         if (S.village) S.village.update(dt);
+        if (S.realms) S.realms.update(dt);
         if (S.prayer.on) prayerTick(dt);
         if (anyCharge()) updateCharge(now());
         watchParry(now());
