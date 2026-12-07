@@ -1851,6 +1851,8 @@ function frame() {
   if (S.disposed) return;
   if (window.lab && window.lab !== S.lab) S.lab = window.lab;   // 게임은 프레임마다 얇은 손잡이 객체를 새로 내놓아요
   S.frames = (S.frames || 0) + 1;
+  // 앱(부모 창)에 '살아 있다'를 알려 로딩 막을 걷어요 — 게임 시작(begin)을 기다리지 않고 첫 몇 프레임에 보내요
+  if (S.frames === 3) tellParent({ grumSword: 'ready' });
   const t = now();
   const raw = (t - lastFrame) / 1000;
   const dt = clamp(raw || 0.016, 0.001, 0.05);
