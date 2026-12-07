@@ -723,7 +723,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     }
     markDirty();
   }
-  const atkMulNow = () => stats.atkMul * (Date.now() < stats.boostAt ? 1 + stats.atkBoost : 1);
+  const atkMulNow = () => stats.atkMul * (Date.now() < stats.boostAt ? 1 + stats.atkBoost : 1) * (stats.home?.built?.forge ? 1.08 : 1);
   const atkPct = () => Math.round((atkMulNow() - 1) * 100);
 
   function addGold(n) { stats.gold = Math.max(0, stats.gold + (n | 0)); markDirty(); }

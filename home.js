@@ -10,11 +10,11 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export const BUILDINGS = [
-  { id: 'house', name: '여행자의 집', em: '🏠', cost: 60, desc: '돌아온 여행자가 쉬어 가는 작은 집. 주민 +1', u: -7, v: -6 },
-  { id: 'tower', name: '마법 탑', em: '🗼', cost: 120, desc: '스킬 쿨타임이 조금 짧아져요(-8%). 주민 +1', u: 9, v: -8 },
-  { id: 'forge', name: '대장간', em: '🔨', cost: 160, desc: '공격력 +8%. 주민 +1', u: 8, v: 8 },
-  { id: 'garden', name: '꽃 정원', em: '🌷', cost: 90, desc: '마을 번영 +10 · 주민 +1', u: -9, v: 8 },
-  { id: 'seal', name: '수호 결계석', em: '💠', cost: 220, desc: '침입 방어 보상 2배 · 번영 +15', u: 0, v: -12 },
+  { id: 'house', name: '여행자의 집', em: '🏠', cost: 60, desc: '돌아온 여행자가 쉬어 가는 작은 집. 주민 +1', u: -18, v: -15 },
+  { id: 'tower', name: '마법 탑', em: '🗼', cost: 120, desc: '스킬 쿨타임이 조금 짧아져요(-8%). 주민 +1', u: 22, v: -17 },
+  { id: 'forge', name: '대장간', em: '🔨', cost: 160, desc: '공격력 +8%. 주민 +1', u: 20, v: 18 },
+  { id: 'garden', name: '꽃 정원', em: '🌷', cost: 90, desc: '마을 번영 +10 · 주민 +1', u: -21, v: 16 },
+  { id: 'seal', name: '수호 결계석', em: '💠', cost: 220, desc: '침입 방어 보상 2배 · 번영 +15', u: 2, v: -26 },
 ];
 
 export function createHome({ THREE, scene, lab, S, village, realms, arena, bestiary, world, toast, combo, flash, buzz }) {
@@ -121,6 +121,7 @@ export function createHome({ THREE, scene, lab, S, village, realms, arena, besti
     m.rotation.y = Math.atan2(H.cx - x, H.cz - z);
     g.add(m);
     H.built[def.id] = { m, x, y, z };
+    try { const st2 = state(); if (def.id === 'garden') st2.home.prosperity = clamp((st2.home.prosperity || 0) + 10, 0, 100); if (def.id === 'forge') realms?.save?.(); } catch (e) { }
     if (!silent) {
       flash(0.45); buzz([18, 30, 18]);
       toast(`${def.em} ${def.name}을(를) 세웠어요! ${def.desc}`, 2600);
@@ -344,6 +345,7 @@ export function createHome({ THREE, scene, lab, S, village, realms, arena, besti
     get villagers() { return H.villagers.length; },
     get built() { return { ...H.built, ...(state().home?.built || {}) }; },
     get prosperity() { return state().home?.prosperity || 0; },
+    get towerCd() { return (H.built.tower || state().home?.built?.tower) ? 0.92 : 1; },
     get raidHp() { return H.hp; },
     get debug() { return { villagers: H.villagers.length, built: Object.keys(H.built), invOn: H.invOn, invaders: H.inv.filter((i) => i.hp > 0).length, prosperity: state().home?.prosperity || 0, raidHp: H.hp }; },
   };

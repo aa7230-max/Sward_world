@@ -414,7 +414,7 @@ function clearCharge(side) {
   if (!S.charge && !S.charge2) { S.castHold = false; S.releaseFrames = 3; }
 }
 function anyCharge() { return S.charge || S.charge2; }
-function cdMs(slot) { const sp = spellOf(slot); return (CD_OF[sp.key] ?? 2) * 1000 * (1 - 0.12 * uLv(sp.key, 'c')); }
+function cdMs(slot) { const sp = spellOf(slot); return (CD_OF[sp.key] ?? 2) * 1000 * (1 - 0.12 * uLv(sp.key, 'c')) * (S.home?.towerCd || 1); }
 function cdLeft(slot) { return Math.max(0, (S.cool[slot] || 0) - now()); }
 function uLv(key, kind) { const o = S.up.lv[key]; return o ? Math.min(3, o[kind] | 0) : 0; }
 function uCost(lv) { return 2 + lv * 2; }
