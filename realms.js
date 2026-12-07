@@ -21,47 +21,57 @@ const REGIONS = [
   {
     id: 'plains', name: '바람의 초원', em: '🌿', color: 0xa8d68a, sky: 0xdcefff,
     dx: 26, dz: 6, radius: 42, tier: 1, rec: 1,
-    desc: '여관·마법탑·풍차가 있는 고향. 초원 야수와 슬라임이 어슬렁거려요.',
+    desc: '여관·마법탑·풍차가 있는 고향. 작은 마법(small-magic)의 초원에 여우와 멧돼지가 산다.',
+    model: 'fox',
     beasts: [
-      { key: 'beast', name: '초원 야수', hp: 30, dmg: 4, sp: 1.5, size: 1.0, col: 0xc9a06a, em: '🐗' },
-      { key: 'slime', name: '풀빛 슬라임', hp: 20, dmg: 3, sp: 1.1, size: 0.8, col: 0x8fd68a, em: '🟢' },
+      { key: 'fox', name: '초원 여우', hp: 30, dmg: 4, sp: 1.6, size: 1.0, col: 0xd08a4a, em: '🦊', model: 'fox' },
+      { key: 'boar', name: '들멧돼지', hp: 52, dmg: 7, sp: 1.45, size: 1.15, col: 0x8a6a4a, em: '🐗', model: 'boar' },
     ],
+    boss: { name: '결투의 대마법사', model: 'troll', h: 3.4, em: '🧙', line: '오래전 이 초원을 지킨 마법사의 마지막 제자다. 검을 들어라.' },
   },
   {
     id: 'snow', name: '비르드홀름 설원', em: '❄️', color: 0xcfe4f2, sky: 0xa8c4dc,
     dx: -150, dz: -78, radius: 48, tier: 2, rec: 3,
-    desc: '전나무 숲과 눈안개, 통나무 오두막과 선돌이 서 있는 북쪽 땅.',
+    desc: '전나무 숲과 눈안개, 통나무 오두막과 선돌이 서 있는 북쪽 땅. 눈 속에 묻힌 약속이 잠들어 있다.',
+    model: 'deer',
     beasts: [
-      { key: 'wolf', name: '서리 늑대', hp: 64, dmg: 7, sp: 2.4, size: 1.05, col: 0xdfeefc, em: '🐺' },
-      { key: 'troll', name: '눈 트롤', hp: 110, dmg: 11, sp: 0.9, size: 1.5, col: 0xb8cfd8, em: '🧟' },
+      { key: 'deer', name: '눈발 사슴', hp: 64, dmg: 7, sp: 2.3, size: 1.05, col: 0xdfeefc, em: '🦌', model: 'deer' },
+      { key: 'elk', name: '서리 엘크', hp: 112, dmg: 11, sp: 1.5, size: 1.25, col: 0xb8cfd8, em: '🫎', model: 'elk' },
     ],
+    boss: { name: '이끼 트롤', model: 'troll', h: 3.6, em: '🧟', line: '선돌 아래 잠든 이끼 트롤. 약속을 지키러 온 자만 지나갈 수 있다.' },
   },
   {
     id: 'garden', name: '유리 계곡 정원', em: '💧', color: 0x9fe4d8, sky: 0xc8f0ea,
     dx: 168, dz: -46, radius: 48, tier: 3, rec: 6,
-    desc: '고산 호수와 폭포, 반딧불과 꽃밭 — 계절의 제단이 숨 쉬는 골짜기.',
+    desc: '고산 호수와 폭포, 반딧불과 꽃밭 — 유리 온실(terrarium)의 기억이 서린 골짜기.',
+    model: 'rabbit',
     beasts: [
-      { key: 'sprite', name: '번개 정령', hp: 86, dmg: 10, sp: 2.1, size: 0.9, col: 0xfff2a0, em: '⚡' },
-      { key: 'fairyBoar', name: '이끼 멧돼지', hp: 120, dmg: 9, sp: 1.4, size: 1.2, col: 0x9fc07a, em: '🐗' },
+      { key: 'rabbit', name: '이끼 토끼', hp: 70, dmg: 8, sp: 2.4, size: 1.0, col: 0xd8cbb0, em: '🐇', model: 'rabbit' },
+      { key: 'frog', name: '수정 개구리', hp: 92, dmg: 10, sp: 1.7, size: 1.35, col: 0x9fd68a, em: '🐸', model: 'frog' },
     ],
+    boss: { name: '유리 온실의 부엉이 왕', model: 'owl', h: 1.7, em: '🦉', line: '시들지 않는 유리 정원의 기억을 지키는 부엉이. 밤마다 온실의 이름을 부른다.' },
   },
   {
     id: 'dusk', name: '황혼의 천공 유적', em: '🌅', color: 0xf0b98a, sky: 0xd88a6a,
     dx: 58, dz: 186, radius: 50, tier: 4, rec: 10,
-    desc: '떠 있는 행성 조각과 나무 비행선 정박지, 고대 망원경이 있는 황혼의 섬.',
+    desc: '떠 있는 행성 조각과 나무 비행선 정박지 — 태양(solar)을 그린 항해자의 섬. 황혼 속에 멈춘 탑의 노래가 들린다.',
+    model: 'heron',
     beasts: [
-      { key: 'ghost', name: '황혼 유령', hp: 130, dmg: 13, sp: 1.8, size: 1.0, col: 0xe0c8ff, em: '👻' },
-      { key: 'skyray', name: '천공 가오리', hp: 105, dmg: 11, sp: 2.6, size: 1.1, col: 0xffc8b0, em: '🛸' },
+      { key: 'heron', name: '황혼 왜가리', hp: 130, dmg: 13, sp: 1.9, size: 1.15, col: 0xe0c8ff, em: '🕊️', model: 'heron' },
+      { key: 'owl', name: '별빛 부엉이', hp: 105, dmg: 11, sp: 2.6, size: 1.15, col: 0xffc8b0, em: '🦉', model: 'owl' },
     ],
+    boss: { name: '태양 항해자', model: 'heron', h: 2.1, em: '🌞', line: '해를 등지고 서서, 저 별까지 닿는 검을 보여 달라던 항해자.' },
   },
   {
     id: 'citadel', name: '심연의 결투 성채', em: '🏰', color: 0xb09ac8, sky: 0x7a5a8a,
     dx: -92, dz: -196, radius: 46, tier: 5, rec: 15,
-    desc: '최종 시련의 고대 아레나. 심연 기사와 최상위 마법사가 기다려요.',
+    desc: '최종 시련의 고대 아레나. 심연 기사와, 심연에 잠긴 거인들이 기다린다.',
+    model: 'troll',
     beasts: [
-      { key: 'abyss', name: '심연 그림자', hp: 190, dmg: 16, sp: 2.0, size: 1.15, col: 0x9a7ac8, em: '🌑' },
-      { key: 'golem', name: '성채 골렘', hp: 260, dmg: 18, sp: 0.8, size: 1.7, col: 0x8f8a9a, em: '🗿' },
+      { key: 'abyssTroll', name: '심연 트롤', hp: 190, dmg: 16, sp: 1.15, size: 1.05, col: 0x9a7ac8, em: '🌑', model: 'troll' },
+      { key: 'abyssElk', name: '심연 엘크', hp: 240, dmg: 18, sp: 1.5, size: 1.2, col: 0x8f8a9a, em: '🫎', model: 'elk' },
     ],
+    boss: { name: '심연의 왕', model: 'troll', h: 4.2, em: '👑', line: '심연을 삼킨 왕. 오래전 이곳을 지킨 마법사들의 이름을 아직도 외운다.' },
   },
 ];
 
@@ -70,27 +80,27 @@ const NPCS = [
   {
     id: 'arcanus', region: 'plains', name: '대마법사 아르카누스', em: '🧙', role: '초원의 대마법사',
     lv: 2, hp: 120, dmg: 6, color: 0x8a9ec8, robe: 0x5a6a9a, atk: '별의 화살', skills: ['singularity', 'cometfall'],
-    line: '별이 너를 부른다. 한 번 겨뤄 볼까?', win: '별의 무게를 견뎠구나. 이 마법은 이제 네 것이다.',
+    line: '별이 너를 부른다. …오래전 이 초원을 지킨 이도 같은 말을 했지. 한 번 겨뤄 볼까?', win: '별의 무게를 견뎠구나. 이 마법은 이제 네 것이다. 바람은 계속 불 거야.',
   },
   {
     id: 'skadi', region: 'snow', name: '서리 전사 스카디', em: '🪓', role: '설원의 서리 전사',
     lv: 5, hp: 320, dmg: 13, color: 0xb8d8f0, robe: 0x406080, atk: '얼음 도끼', skills: ['axeStorm', 'iceWall', 'wolfPack'],
-    line: '이 눈을 견딜 수 있으면 덤벼라.', win: '강하다. 얼음의 기술을 가져가라.',
+    line: '이 눈을 견딜 수 있으면 덤벼라. 눈 밑에 묻힌 약속처럼, 나도 쉽게 사라지지 않아.', win: '강하다. 얼음의 기술을 가져가라. …약속은 네가 이어라.',
   },
   {
     id: 'raiden', region: 'garden', name: '번개 정령사 라이덴', em: '⚡', role: '계곡의 번개 정령사',
     lv: 9, hp: 560, dmg: 19, color: 0xfff2a0, robe: 0x6a9a80, atk: '연쇄 번개', skills: ['thunder', 'firefly', 'seasonEcho'],
-    line: '번개가 네 이름을 부르고 있어.', win: '계곡이 너를 받아들였다. 번개를 써라.',
+    line: '번개가 네 이름을 부르고 있어. 온실의 기억이 아직 너를 보고 있어.', win: '계곡이 너를 받아들였다. 번개를 써라. 계절은 네 편이야.',
   },
   {
     id: 'vega', region: 'dusk', name: '별 항해사 베가', em: '🌌', role: '황혼의 별 항해사',
     lv: 14, hp: 900, dmg: 27, color: 0xffd0a0, robe: 0x8a5a6a, atk: '유성 포격', skills: ['zenith', 'airship', 'starChart'],
-    line: '저 별까지 닿는 검이냐? 보여 줘라.', win: '별이 네 편이 되었다. 항로를 가져가라.',
+    line: '저 별까지 닿는 검이냐? 황혼이 멈춘 탑에서 노래가 들리면, 보여 줘라.', win: '별이 네 편이 되었다. 항로를 가져가라.',
   },
   {
     id: 'mors', region: 'citadel', name: '심연 기사 모르스', em: '⚔️', role: '성채의 심연 기사',
     lv: 20, hp: 1500, dmg: 38, color: 0xb09ac8, robe: 0x3a2a4a, atk: '공간 참격', skills: ['cleave', 'redTemple', 'timeStop'],
-    line: '여기까지 왔으니, 마지막 시련이다.', win: '…네가 심연을 이겼다. 모든 기술을 가져라.',
+    line: '여기까지 왔으니, 마지막 시련이다. 이 성채의 이름은 아무도 모르지만 — 오늘은 네가 기억해라.', win: '…네가 심연을 이겼다. 모든 기술을 가져라.',
   },
   {
     id: 'keeper', region: 'garden', name: '정원지기 미르', em: '🌿', role: '계곡의 정원지기',
@@ -111,18 +121,18 @@ const ITEMS = {
    한 장씩 이어지고, 끝나면 다음 마을이 강조돼요. 자유 여행은 언제든 가능해요. */
 const STORY = [
   { ch: 1, region: 'plains', title: '바람의 초원', goal: '요괴 3마리 처치', type: 'kill', need: 3,
-    line: '고향 초원에 그림자가 번졌어. 먼저 요괴를 쫓아내자.', next: '초원의 대마법사 아르카누스와 대결해 스킬을 뺏어요' },
+    line: '고향 초원에 그림자가 번졌어. 오래전 이곳을 지킨 마법사의 흔적이 아직 바람에 남아 있어 — 먼저 요괴를 쫓아내자.', next: '초원의 대마법사 아르카누스와 겨뤄 별의 마법을 이어받아요' },
   { ch: 2, region: 'snow', title: '비르드홀름 설원', goal: '서리 전사 스카디를 이겨라', type: 'npc', npc: 'skadi', need: 1,
-    line: '북쪽 설원의 선돌이 울리고 있어. 서리 전사를 만나.', next: '스카디를 이기면 얼음 계열 스킬이 열려요' },
+    line: '북쪽 설원의 선돌이 울리고 있어. 눈 속에 묻힌 약속이 아직 지켜지기를 기다리는 것처럼.', next: '스카디를 이기면 얼음의 서약(스킬)이 열려요' },
   { ch: 3, region: 'garden', title: '유리 계곡 정원', goal: '번개 정령사 라이덴을 이겨라', type: 'npc', npc: 'raiden', need: 1,
-    line: '계곡의 제단이 번쩍였어. 번개 정령사가 기다려.', next: '라이덴의 번개를 뺏으면 황혼 유적으로' },
+    line: '계곡의 제단이 번쩍였어. 시들지 않는 유리 정원의 기억이 물빛으로 번지고 있어.', next: '라이덴의 번개를 이어받으면 황혼 유적으로' },
   { ch: 4, region: 'dusk', title: '황혼의 천공 유적', goal: '별 항해사 베가를 이겨라', type: 'npc', npc: 'vega', need: 1,
-    line: '하늘에 뜬 행성 조각이 길을 가리켜. 별 항해사를 만나.', next: '베가를 이기면 별의 마법이 열려요' },
+    line: '하늘에 뜬 행성 조각이 길을 가리켜. 황혼 속에 멈춘 탑의 노래가 별을 부르고 있어.', next: '베가를 이기면 별의 마법이 열려요' },
   { ch: 5, region: 'citadel', title: '심연의 결투 성채', goal: '심연 기사 모르스를 이겨라', type: 'npc', npc: 'mors', need: 1,
-    line: '마지막 시련이 성채에서 기다려. 심연 기사를 이겨라.', next: '모든 스킬을 모으면 진짜 모험이 시작돼요' },
+    line: '마지막 시련이 성채에서 기다려. 이름을 남기지 않은 왕이 아직도 이곳을 지키고 있어.', next: '모든 스킬을 모으면 진짜 모험이 시작돼요' },
 ];
 
-export function createRealms({ THREE, scene, world, groundY, player, village, onEvent, guard, camera }) {
+export function createRealms({ THREE, scene, world, groundY, player, village, onEvent, guard, camera, bestiary, arena }) {
   const playerAt = typeof player === 'function' ? player : () => ({ x: 0, y: 0, z: 0 });
   const guardState = typeof guard === 'function' ? guard : () => ({ ward: false, dash: false });
   const water = Number.isFinite(world?.water) ? world.water : -999;
@@ -131,6 +141,8 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     return Number.isFinite(y) ? y : 0;
   };
   const home = village?.centre || { x: 0, z: 0 };
+  const beasts_models = bestiary || null;
+  const arenaRef = arena || null;
 
   /* ── 저장 ── */
   const stats = {
@@ -138,6 +150,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     gold: 0, kills: 0, quest: 0, questKills: 0, skills: ['fire', 'frost', 'wind', 'growth', 'explosion'],
     slots: [0, 1, 2, 3, 5, 4, 6, 7], bag: [], region: 'plains',
     x: null, z: null, atkBoost: 0, boostAt: 0, totalKills: 0, playAt: 0,
+    tame: {}, bosses: {}, home: null,
   };
   let dirty = false;
   const markDirty = () => { dirty = true; };
@@ -161,6 +174,9 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       if (Array.isArray(o.slots) && o.slots.length === 8) stats.slots = o.slots.map((n) => (Number.isFinite(n) ? n : 0));
       if (Array.isArray(o.bag)) stats.bag = o.bag.filter((b) => b && ITEMS[b.type] && Number.isFinite(b.n)).map((b) => ({ type: b.type, n: clamp(b.n | 0, 0, 99) }));
       if (typeof o.region === 'string') stats.region = o.region;
+      if (o.tame && typeof o.tame === 'object') stats.tame = o.tame;
+      if (o.bosses && typeof o.bosses === 'object') stats.bosses = o.bosses;
+      if (o.home && typeof o.home === 'object') stats.home = o.home;
       if (Number.isFinite(o.x) && Number.isFinite(o.z)) { stats.x = o.x; stats.z = o.z; }
       stats.lv = clamp(stats.lv | 0, 1, 99);
       stats.quest = clamp(stats.quest | 0, 0, STORY.length - 1);
@@ -401,7 +417,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     g.add(cape, aura);
     npcs.push({
       ...def, x, z, y, g, orb, mark, guard, cape, aura, body, head, hood,
-      vrm: null, anim: 0, breath: Math.random() * TAU, chasing: false,
+      vrm: null, anim: 0, breath: Math.random() * TAU, chasing: false, hx: x, hz: z,
       baseY: y, alive: true, inDuel: false, hp: def.hp, max: def.hp, guardT: 0, atkT: rnd(3, 6),
       phase: Math.random() * TAU, defeated: stats.skills.includes(def.skills[0]),
     });
@@ -419,7 +435,28 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       const c = SkeletonUtils.clone(source);
       c.position.set(0, 0, 0); c.rotation.set(0, 0, 0);
       c.traverse((o) => {
-        if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; }
+        if (o.isMesh) {
+          o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
+          // MToon/Basic 셰이더는 뼈가 많은 VRM에서 무겁고 일부 기기(소프트웨어 GL)에서 실패해요.
+          // 그림(텍스처)과 색은 그대로 두고 가벼운 Lambert로 바꿉니다.
+          try {
+            const srcM = Array.isArray(o.material) ? o.material : [o.material];
+            const outM = srcM.map((m) => {
+              if (!m) return m;
+              const lm = new T.MeshLambertMaterial({
+                color: m.color ? m.color.clone() : 0xffffff,
+                map: m.map || null,
+                transparent: !!m.transparent || (m.opacity != null && m.opacity < 1),
+                opacity: m.opacity == null ? 1 : m.opacity,
+                alphaTest: m.alphaTest || 0,
+                side: m.side,
+                depthWrite: m.depthWrite !== false,
+              });
+              return lm;
+            });
+            o.material = Array.isArray(o.material) ? outM : outM[0];
+          } catch (e) { }
+        }
         if (o.isBone) {
           const n = String(o.name || '');
           if (/upperarm/i.test(n)) { if (/(^|[_\s])(r|right)/i.test(n)) champBones = { ...(champBones || {}), rua: o }; else if (/(^|[_\s])(l|left)/i.test(n)) champBones = { ...(champBones || {}), lua: o }; }
@@ -593,6 +630,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     active: 'plains', ultra: true, viewR: 120, spawnT: 0, itemT: 0, saveT: 0, npcT: 0,
     duel: null, message: '', messageAt: 0, nearNpc: null, nearItem: null, locked: null,
     hurtAt: 0, dead: false, lastRegion: '', nearest: null,
+    arena: false, regionBoss: null, regionKills: {}, bossAt: 0, combo: 0, comboAt: 0,
   };
   const emit = (kind, data) => { try { onEvent?.(kind, data); } catch (e) { } };
 
@@ -748,8 +786,28 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     return true;
   }
 
-  /* ── 동물·요괴 ── */
-  function spawnBeast(force) {
+  /* ── 동물·요괴 (진짜 GLB 모델) ── */
+  function modelFor(s, def, boss) {
+    if (!beasts_models) return null;
+    try {
+      const key = def.model || 'fox';
+      if (!beasts_models.ready.includes(key)) {
+        beasts_models.load(key).then(() => { if (s.on && !s.model) modelFor(s, def, boss); }).catch(() => { });
+        return null;
+      }
+      if (s.model) { beasts_models.give(s.model); s.model = null; }
+      s.model = beasts_models.take(key, {
+        h: boss ? (def.h || 2.6) : (def.model === 'troll' ? 2.2 : (SPECIES_H[def.model] || 0.75)),
+        scale: def.size || 1,
+        shadow: !!boss,
+        tint: boss ? (s.reg === 'citadel' ? 0x6a5a8a : s.reg === 'garden' ? 0xa8e8ff : s.reg === 'dusk' ? 0xffc070 : s.reg === 'snow' ? 0xdfeefc : undefined) : undefined,
+      });
+    } catch (e) { }
+    return s.model;
+  }
+  const SPECIES_H = { fox: 0.7, boar: 0.95, deer: 1.15, elk: 1.6, rabbit: 0.45, frog: 0.5, heron: 1.0, owl: 0.55, troll: 2.3 };
+
+  function spawnBeast(force, bossKind) {
     const reg = regions.find((r) => r.id === state.active) || regions[0];
     if (!force && !reg) return null;
     const slot = beasts.find((b) => !b.on);
@@ -763,38 +821,56 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
       if (gY(x, z) > water + 0.4 && Math.hypot(x - reg.x, z - reg.z) < reg.radius * 0.9) { bx = x; bz = z; break; }
     }
-    const def = reg.beasts[(Math.random() * reg.beasts.length) | 0];
+    const isBoss = !!bossKind;
+    const def = isBoss ? { key: 'boss', name: reg.boss?.name || '보스', em: reg.boss?.em || '👑', hp: 260 + reg.tier * 120, dmg: 10 + reg.tier * 4, sp: 1.15, size: 1.6, model: reg.boss?.model || 'troll', h: reg.boss?.h } : reg.beasts[(Math.random() * reg.beasts.length) | 0];
     const s = slot;
     s.on = true; s.reg = reg.id; s.key = def.key; s.name = def.name; s.em = def.em;
-    s.max = s.hp = Math.round(def.hp * (1 + reg.tier * 0.08));
+    s.boss = isBoss; s.mirror = false;
+    s.max = s.hp = Math.round(def.hp * (isBoss ? 1 : 1 + reg.tier * 0.08));
     s.dmg = def.dmg; s.sp = def.sp; s.size = def.size;
     s.x = bx; s.z = bz; s.y = gY(bx, bz); s.home.x = bx; s.home.z = bz;
     s.guard = 0; s.dash = 0; s.atkT = rnd(2, 5); s.tele = 0; s.cool = rnd(1, 2.5); s.alert = 0; s.alertT = 0; s.ph = rnd(0, TAU); s.aliveAt = performance.now();
-    s.bodyMat.color.setHex(def.col);
-    s.head.material = s.bodyMat;
-    s.g.scale.setScalar(def.size);
+    s.g.visible = false;                     // 가짜 도형은 쓰지 않아요 — 진짜 모델을 세웁니다
     s.g.position.set(bx, s.y, bz);
-    s.g.visible = true;
+    s.bodyMat?.color?.setHex(def.col || 0xffffff);
+    modelFor(s, def, isBoss);
+    if (isBoss) {
+      state.regionBoss = s;
+      emit('bossSpawn', { name: s.name, em: s.em, region: reg.id, hp: s.max, max: s.max, line: reg.boss?.line || '' });
+    }
     return s;
   }
 
   function killBeast(b) {
     if (!b.on) return;
     b.on = false; b.g.visible = false;
+    if (b.model) { beasts_models?.give(b.model); b.model = null; }
     stats.kills++; stats.totalKills++;
     const reg = regions.find((r) => r.id === b.reg) || regions[0];
-    const exp = Math.round(8 + reg.tier * 7 + b.max * 0.05);
+    const exp = Math.round((b.boss ? 60 : 8) + reg.tier * 7 + b.max * 0.05);
     addExp(exp);
-    const gold = Math.round(3 + reg.tier * 3 + Math.random() * 4);
+    const gold = Math.round((b.boss ? 40 : 3) + reg.tier * 3 + Math.random() * 4);
     addGold(gold);
-    // 드롭: 45% 아이템, 그중 가끔 정수
-    if (Math.random() < 0.55) {
+    // 드롭: 45% 아이템, 그중 가끔 정수 (보스는 꼭)
+    if (b.boss || Math.random() < 0.55) {
       const r = Math.random();
-      const type = r < 0.42 ? 'herb' : r < 0.72 ? 'potion' : r < 0.9 ? 'apple' : 'essence';
+      const type = b.boss ? 'essence' : r < 0.42 ? 'herb' : r < 0.72 ? 'potion' : r < 0.9 ? 'apple' : 'essence';
       spawnItem(type, b.x, b.z);
     }
-    emit('kill', { name: b.name, em: b.em, exp, gold, lv: stats.lv, region: b.reg });
+    emit('kill', { name: b.name, em: b.em, exp, gold, lv: stats.lv, region: b.reg, boss: !!b.boss });
     questEvent('kill', { region: b.reg, name: b.name });
+    // ── 지역 보스(리믹스): 그 마을에서 7마리째 쓰러뜨리면 보스가 깨어나요 ──
+    if (!b.boss) {
+      const n = (state.regionKills[b.reg] = (state.regionKills[b.reg] || 0) + 1);
+      if (n % 7 === 0 && !state.regionBoss) setTimeout(() => { try { spawnBeast(true, true); } catch (e) { } }, 600);
+    }
+    if (b.boss) {
+      // 리믹스 보스를 이기면 그 게임의 마법을 하나 뺏어요(영구)
+      const reward = { plains: 'smallMagic', snow: 'wyrdRune', garden: 'terrarium', dusk: 'solarFlare', citadel: 'cleave' }[b.reg];
+      const got = reward ? grantSkill(reward) : false;
+      emit('bossDown', { name: b.name, region: b.reg, reward: got ? reward : '', gold, exp });
+      state.regionBoss = null;
+    }
     markDirty();
   }
 
@@ -827,13 +903,15 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     if (Math.hypot(p.x - n.x, p.z - n.z) > 14) return { ok: false, why: '조금 더 가까이 가 주세요' };
     state.duel = { npc: n, hp: n.max, max: n.max, guard: false, guardT: 0, atkT: 2.2, t: 0, stolen: false };
     n.inDuel = true; n.hp = n.max; n.guard.visible = false;
-    emit('duel', { phase: 'start', id, name: n.name, hp: n.max, max: n.max });
+    emit('duel', { phase: 'start', id, name: n.name, hp: n.max, max: n.max, x: n.x, y: n.y, z: n.z });
     return { ok: true, npc: n };
   }
   function endDuel(win) {
     const d = state.duel; if (!d) return;
     const n = d.npc;
     n.inDuel = false; n.guard.visible = false;
+    // 결투장에서 싸웠어도 끝나면 제자리로 돌아가요 (평화로운 자유 월드)
+    try { if (Number.isFinite(n.hx)) { n.x = n.hx; n.z = n.hz; n.y = gY(n.x, n.z); n.g.position.set(n.x, n.y, n.z); } } catch (e) { }
     if (win) {
       const got = [];
       for (const k of n.skills) if (grantSkill(k)) got.push(k);
@@ -886,7 +964,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     const out = [];
     for (const b of beasts) {
       if (!b.on || b.reg !== state.active) continue;
-      out.push({ kind: 'beast', id: b.key + '@' + b.home.x.toFixed(1) + ',' + b.home.z.toFixed(1), x: b.x, y: b.y + 1.0 * b.size, z: b.z, hp: b.hp, max: b.max, boss: false, nm: b.name, guard: b.guard > 0, size: b.size, ref: b });
+      out.push({ kind: 'beast', id: b.key + '@' + b.home.x.toFixed(1) + ',' + b.home.z.toFixed(1), x: b.x, y: b.y + 1.0 * b.size, z: b.z, hp: b.hp, max: b.max, boss: !!b.boss, nm: b.name, guard: b.guard > 0, size: b.size, ref: b });
     }
     const d = state.duel;
     if (d) out.push({ kind: 'npc', id: 'npc:' + d.npc.id, x: d.npc.x, y: d.npc.y + 1.5, z: d.npc.z, hp: d.hp, max: d.max, boss: true, nm: d.npc.name, guard: d.guard, size: 1.1, ref: d.npc });
@@ -1076,11 +1154,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     for (const b of beasts) {
       if (!b.on) continue;
       // 내가 있는(가장 가까운) 마을이 아니면 계산도 그리기도 하지 않아요
-      if ((here && b.reg !== here) || b.reg !== reg) { b.on = false; b.g.visible = false; continue; }
+      if ((here && b.reg !== here) || b.reg !== reg) { b.on = false; b.g.visible = false; if (b.model) { beasts_models?.give(b.model); b.model = null; } continue; }
       live++;
       const d = Math.hypot(b.x - p.x, b.z - p.z);
-      if (d > 50) { b.g.visible = false; continue; }
-      b.g.visible = true;
+      // 결투장 집중 모드: 필드 요괴는 잠시 숨겨요(대결 상대·보스만 남김)
+      if (state.arena && !b.boss) { if (b.model) b.model.holder.visible = false; continue; }
+      if (d > 50) { b.g.visible = false; if (b.model) b.model.holder.visible = false; continue; }
+      b.g.visible = false;
       b.ph += dt;
       const near = d < 20;
       if (near && !b.alert) { b.alert = 1; b.alertT = 1.4; if (b.mark) b.mark.visible = true; }
@@ -1108,6 +1188,11 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       b.y = gy;
       b.g.position.set(b.x, gy + Math.abs(Math.sin(b.ph * 6)) * 0.08, b.z);
       b.g.rotation.y = Math.atan2(p.x - b.x, p.z - b.z);
+      if (b.model) {
+        const moving = Math.abs(vx) + Math.abs(vz) > 0.2;
+        const want = b.dash > 0 || (near && d < 12) ? 'run' : moving ? 'walk' : 'idle';
+        beasts_models?.pose(b.model, b.x, gy, b.z, b.g.rotation.y, want);
+      }
       if (b.mark) { b.mark.position.y = (1.5 + Math.sin(b.ph * 3) * 0.08) * b.size; }
       // 물리적 접촉 피해(가까울 때)
       b.atkT -= dt;
@@ -1132,6 +1217,79 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       const d = Math.hypot(it.x - p.x, it.z - p.z);
       if (d < best) { best = d; state.nearItem = it; }
     }
+  }
+
+  /* ── 결투장 집중 모드: 필드 요괴·마을 배경을 잠시 감춰요 (v1.2.0) ── */
+  function setArena(on) {
+    state.arena = !!on;
+    if (on) {
+      for (const r of regions) { if (r.group.visible) { r.__av = true; r.group.visible = false; } }
+      for (const b of beasts) if (b.on && !b.boss) { if (b.model) b.model.holder.visible = false; b.g.visible = false; }
+      for (const it of items) if (it.on) { it.__av = true; it.g.visible = false; }
+      if (regions.signGroup) regions.signGroup.visible = false;
+    } else {
+      for (const r of regions) if (r.__av) { r.group.visible = true; r.__av = false; }
+      for (const b of beasts) if (b.on && b.model) b.model.holder.visible = true;
+      for (const it of items) if (it.on && it.__av) { it.g.visible = true; it.__av = false; }
+      if (regions.signGroup) regions.signGroup.visible = true;
+    }
+  }
+
+  /** 광역 피해 — 블랙홀·폭발·합체기. 맞은 적마다 화면 숫자(-48)를 띄우게 사건을 내보내요 */
+  function aoe(x, y, z, radius, dmg, opt = {}) {
+    const hits = [];
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return hits;
+    const pull = opt.pull || 0, dt = opt.dt || 0.016, guardBreak = !!opt.guardBreak, knock = opt.knock || 0;
+    for (const b of beasts) {
+      if (!b.on) continue;
+      const dx = b.x - x, dz = b.z - z, dy = (b.y + 0.6) - y;
+      const d = Math.hypot(dx, dz);
+      if (d > radius + b.size * 0.8 || Math.abs(dy) > radius + 2.5) continue;
+      if (pull && d > 0.6) { b.x += dx / d * pull * dt * 9; b.z += dz / d * pull * dt * 9; }
+      if (knock && d > 0.3) { b.x += dx / d * knock; b.z += dz / d * knock; b.dash = 0.28; b.dvx = dx / Math.max(0.4, d); b.dvz = dz / Math.max(0.4, d); }
+      if (guardBreak) b.guard = 0;
+      const guarded = b.guard > 0 && !guardBreak;
+      const real = Math.max(1, dmg * (guarded ? 0.15 : 1));
+      b.hp -= real;
+      b.rage = 1;
+      const hx = b.x, hy = b.y + 1.1 * b.size, hz = b.z;
+      emit(guarded ? 'guard' : 'hit', { x: hx, y: hy, z: hz, dmg: real, kind: 'beast', name: b.name, power: opt.power || 1, boss: !!b.boss });
+      hits.push({ name: b.name, dmg: real, boss: !!b.boss });
+      if (b.hp <= 0) killBeast(b);
+    }
+    const d2 = state.duel;
+    if (d2) {
+      const n = d2.npc;
+      const dx = n.x - x, dz = n.z - z, d = Math.hypot(dx, dz);
+      if (d < radius + 1.2) {
+        if (pull && d > 0.6) { n.x += dx / d * pull * dt * 6; n.z += dz / d * pull * dt * 6; }
+        const real = Math.max(1, dmg);
+        hurtNpc(n, real, false);
+        emit('hit', { x: n.x, y: n.y + 1.6, z: n.z, dmg: real, kind: 'npc', name: n.name, power: opt.power || 1, boss: true });
+        hits.push({ name: n.name, dmg: real, boss: true });
+      }
+    }
+    return hits;
+  }
+
+  /** 적을 중심으로 끌어당기기 — 블랙홀의 중력 */
+  function pullEnemies(x, y, z, radius, power, dt = 0.016) {
+    let n = 0;
+    for (const b of beasts) {
+      if (!b.on) continue;
+      const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz);
+      if (d > radius || d < 0.5) continue;
+      const k = (1 - d / radius) * power * dt * 7;
+      b.x += dx / d * k; b.z += dz / d * k;
+      b.y += (y - b.y) * Math.min(0.5, dt * 1.4) * (b.boss ? 0.3 : 0.8);
+      n++;
+    }
+    const d2 = state.duel;
+    if (d2) {
+      const nn = d2.npc, dx = x - nn.x, dz = z - nn.z, d = Math.hypot(dx, dz);
+      if (d < radius && d > 0.5) { nn.x += dx / d * power * dt * 2.6; nn.z += dz / d * power * dt * 2.6; n++; }
+    }
+    return n;
   }
 
   /* ── 대결 진행 ── */
@@ -1210,11 +1368,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     }
     state.nearest = nearest;
     const showR = state.viewR;
-    for (const r of regions) {
-      const on = (r === nearest) && nd < showR;
-      if (r.group.visible !== on) r.group.visible = on;
+    if (!state.arena) {
+      for (const r of regions) {
+        const on = (r === nearest) && nd < showR;
+        if (r.group.visible !== on) r.group.visible = on;
+      }
+      if (regions.signGroup) regions.signGroup.visible = Math.hypot(p.x - home.x, p.z - home.z) < 70;
     }
-    if (regions.signGroup) regions.signGroup.visible = Math.hypot(p.x - home.x, p.z - home.z) < 70;
     const here = nearest ? nearest.id : state.active;
     updateNpcs(dt, p, here);
     const live = updateBeasts(dt, p, here);
@@ -1293,7 +1453,8 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     spawnBeast, spawnItem, pickupItem, addItem, useItem, dropItem, ITEMS,
     addExp, heal, hurtPlayer, addGold,
     challenge, endDuel, hurtNpc, hasSkill, grantSkill,
-    foes, lockTarget, cast,
+    foes, lockTarget, cast, setArena, aoe, pullEnemies,
+    spawnBoss() { return spawnBeast(true, true); },
     setUltra(on) {
       state.ultra = !!on;
       state.viewR = on ? 90 : 120;
@@ -1319,6 +1480,9 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       spawn(n = 3) { let k = 0; for (let i = 0; i < n; i++) if (spawnBeast(true)) k++; return k; },
       killAll() { for (const b of beasts) if (b.on) { b.hp = 1; killBeast(b); } },
       winDuel() { if (state.duel) { hurtNpc(state.duel.npc, 9999, false); } return !!state.duel; },
+      spawnBoss() { return !!spawnBeast(true, true); },
+      aoe(x, z, r = 6, d = 30) { return aoe(x, gY(x, z) + 1, z, r, d).length; },
+      arena(on) { setArena(!!on); return state.arena; },
       setLevel(lv) { stats.lv = clamp(lv | 0, 1, 99); stats.atkMul = +(Math.pow(1.12, stats.lv - 1)).toFixed(3); stats.maxHp = 100 + (stats.lv - 1) * 8; stats.hp = stats.maxHp; markDirty(); save(); },
       grantAll() { for (const s of ['singularity', 'cometfall', 'axeStorm', 'iceWall', 'wolfPack', 'thunder', 'firefly', 'seasonEcho', 'zenith', 'airship', 'starChart', 'cleave', 'redTemple', 'timeStop']) grantSkill(s); },
       dump() {

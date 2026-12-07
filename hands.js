@@ -15,12 +15,16 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.1.1';
-import { createCloudPet } from './petcloud.js?v=1.1.1';
-import { mountPvp } from './pvp.js?v=1.1.1';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.1.1';
-import { createRealms } from './realms.js?v=1.1.1';
-import { mountAdventureUI } from './adventure-ui.js?v=1.1.1';
+import { createCharacters } from './characters.js?v=1.2.0';
+import { createCloudPet } from './petcloud.js?v=1.2.0';
+import { mountPvp } from './pvp.js?v=1.2.0';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.2.0';
+import { createRealms } from './realms.js?v=1.2.0';
+import { mountAdventureUI } from './adventure-ui.js?v=1.2.0';
+import { createArena } from './arena.js?v=1.2.0';
+import { createBestiary } from './monsters.js?v=1.2.0';
+import { createV120 } from './v120.js?v=1.2.0';
+import { createHome } from './home.js?v=1.2.0';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -610,12 +614,19 @@ function fire(h, why) {
         const l = Math.hypot(dx, dy, dz) || 1;
         dir.set(dx / l, dy / l, dz / l);
       }
-      const dmg = (14 + power * 30) * (sp.dmg || 1) * (S.realms?.atkMul || 1);
-      S.realms?.cast({
-        x: cam.position.x + dir.x * 1.1, y: cam.position.y + dir.y * 1.1, z: cam.position.z + dir.z * 1.1,
-        dx: dir.x, dy: dir.y, dz: dir.z, power, range: Math.max(range, 8), dmg, skill: sp.key, color: sp.col,
-        target: tgt ? { id: tgt.id, kind: tgt.kind, x: tgt.x, y: tgt.y, z: tgt.z, name: tgt.nm, hp: tgt.hp, max: tgt.max, size: tgt.size } : null,
-      });
+      const dmg = (14 + power * 30) * (sp.dmg || 1) * (S.realms?.atkMul || 1) * (S.v120?.dmgMul || 1);
+      const aimP = aimEndPoint(range);
+      if (sp.base === 'singularity') {
+        // 🕳️ 블랙홀: 끌어당김 + 틱 피해 + 마지막 대폭발 (v120)
+        try { S.v120?.castBlackHole(power, range, tgt ? { x: tgt.x, y: tgt.y, z: tgt.z } : null); } catch (e) { }
+      } else {
+        S.realms?.cast({
+          x: cam.position.x + dir.x * 1.1, y: cam.position.y + dir.y * 1.1, z: cam.position.z + dir.z * 1.1,
+          dx: dir.x, dy: dir.y, dz: dir.z, power, range: Math.max(range, 8), dmg, skill: sp.key, color: sp.col,
+          target: tgt ? { id: tgt.id, kind: tgt.kind, x: tgt.x, y: tgt.y, z: tgt.z, name: tgt.nm, hp: tgt.hp, max: tgt.max, size: tgt.size } : null,
+        });
+        try { S.home?.hitAt?.(aimP.x, aimP.y, aimP.z, 3.2 + power * 2.4, dmg * 0.5); } catch (e) { }
+      }
     }
   } catch (e) { }
   S.aimLock = null;
@@ -1049,6 +1060,15 @@ function applyInput(s, dt) {
   try { updateCamera(dt); } catch (e) { if (!S.camErr) { S.camErr = 1; errLog(e); console.warn('camera:', e); } }
   // ── 위치·시전 잠금 안전장치 (NaN·잠금이 남아도 다음 프레임에 풀려요) ──
   try { moveGuard(dt, t); } catch (e) { }
+  // ⚔️ v1.2.0 — 무거운 스킬을 시전하는 동안에도 이동이 느려지지 않게 원본의 시전 감속을 상쇄해요.
+  if (S.castHold || anyCharge()) {
+    s.sprint = true;
+    try {
+      const sp2 = Math.hypot(w.vel.x || 0, w.vel.z || 0);
+      const want = 4.6 * (S.v120?.moveMul || 1);
+      if (sp2 > 0.05 && sp2 < want) { const k = want / sp2; w.vel.x *= k; w.vel.z *= k; }
+    } catch (e) { }
+  }
   return s;
 }
 
@@ -1572,7 +1592,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.1.1', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.2.0', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -2197,8 +2217,13 @@ function frame() {
     paintAim();
     if (S.cal.scanning) { paintScan(); if (t >= S.cal.endAt) finishScan(false); }
     if (S.pet.g) { updatePet(dt); paintPet(t); petThink(t); }
-    if (S.village) S.village.update(dt);
-    if (S.realms) { try { S.realms.update(dt); } catch (e) { if (!S.realmErr) { S.realmErr = 1; errLog(e); } } }
+    const vdt = (() => { try { return S.v120 ? S.v120.dtScale(dt) : dt; } catch (e) { return dt; } })();
+    if (S.village) S.village.update(vdt);
+    if (S.realms) { try { S.realms.update(vdt); } catch (e) { if (!S.realmErr) { S.realmErr = 1; errLog(e); } } }
+    if (S.v120) { try { S.v120.update(dt); } catch (e) { if (!S.v120Err) { S.v120Err = 1; errLog(e); } } }
+    if (S.home) { try { S.home.update(dt); } catch (e) { if (!S.homeErr) { S.homeErr = 1; errLog(e); } } }
+    if (S.arena) { try { S.arena.update(dt); } catch (e) { } }
+    if (S.bestiary) { try { S.bestiary.update(dt, S.lab?.camera?.position); } catch (e) { } }
     if (S.advUI) { try { S.advUI.tick(dt); } catch (e) { } }
     try { moveGuard(dt, t); } catch (e) { }
     if (t - (S.regionAt || 0) > 260) { S.regionAt = t; paintRegion(); paintDash(); }
@@ -2378,6 +2403,7 @@ function bindMenu() {
     if (m === 'book') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openBook(); return; }
     if (m === 'bag') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openBag(); return; }
     if (m === 'map') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.advUI?.openMap(); return; }
+    if (m === 'home') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.home?.open(); return; }
     if (m === 'view') { toggleView(); return; }
     if (m === 'cam') { S.cam ? stopCam() : startCam(); return; }
     if (m === 'full') { toggleFull(); return; }
@@ -3436,6 +3462,12 @@ async function boot() {
   const lab = await waitLab();
   if (!lab || S.disposed) return;
   S.lab = lab; S.THREE = lab.THREE;
+  // 결투장 집중 모드에서 숨길 '원본 월드' 뿌리들 — 우리가 얹는 것들이 생기기 전에 잡아 둬요.
+  try { S.baseWorld = lab.scene.children.filter((o) => (o.isMesh || o.isGroup || o.isPoints || o.isSprite) && !o.isLight).slice(); } catch (e) { S.baseWorld = null; }
+  // ⚔️ v1.2.0 — 진짜 GLB 몬스터·주민을 부리는 최고(최상위) 시스템
+  try {
+    S.bestiary = createBestiary({ THREE: lab.THREE, scene: lab.scene, log });
+  } catch (e) { console.warn('bestiary', e); }
   // 🌍 넓은 월드: 원본은 고향 반경 84m 밖을 막아 두었어요. 다섯 마을을 여행할 수 있게 울타리를 넓혀요.
   try { if (lab.world && Number.isFinite(lab.world.edge)) lab.world.edge = 300; } catch (e) { }
   S.v3 = new S.THREE.Vector3(); S.v3b = new S.THREE.Vector3(); S.dir = new S.THREE.Vector3();
@@ -3486,11 +3518,14 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.1.1');
+      const { createVillage } = await import('./village.js?v=1.2.0');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
         player: () => lab.walker.feet,
+        bestiary: S.bestiary,
+        onHit: (d) => { try { S.v120?.onEvent('hit', d); } catch (e) { } },
+        onPlayerHit: (d) => { try { S.v120?.playerHit(d); } catch (e) { } },
       });
       S.village.onStory = (e) => {
         if (!e) return;
@@ -3526,9 +3561,13 @@ async function boot() {
       groundY: (x, z) => lab.world.ground(x, z),
       player: () => lab.walker.feet,
       village: S.village,
+      bestiary: S.bestiary,
       guard: () => ({ ward: !!S.wardOn, dash: (S.dashFor || 0) > 0 }),
       camera: lab.camera,
-      onEvent: (kind, d) => { try { S.advUI?.onEvent(kind, d); } catch (e) { } },
+      onEvent: (kind, d) => {
+        try { S.advUI?.onEvent(kind, d); } catch (e) { }
+        try { S.v120?.onEvent(kind, d); } catch (e) { }
+      },
     });
     const rs = S.realms.stats;
     if (Array.isArray(rs.slots) && rs.slots.length === 8 && rs.slots.every((n) => Number.isInteger(n) && n >= 0 && n < SPELLS.length)) S.slots = rs.slots.slice();
@@ -3542,6 +3581,31 @@ async function boot() {
       },
       onTeleport: (id) => { S.realms?.teleportTo(id); },
     });
+    // ⚔️ v1.2.0 — 결투장 집중 모드 · 전투 연출(블랙홀/데미지 숫자/피격) · 내 마을
+    try {
+      S.arena = createArena({
+        THREE: lab.THREE, scene: lab.scene, lab, world: lab.world,
+        player: () => lab.walker.feet, village: S.village, realms: S.realms,
+        worldRoots: S.baseWorld, onLog: log,
+      });
+    } catch (e) { console.warn('arena', e); }
+    try {
+      S.v120 = createV120({
+        THREE: lab.THREE, lab, S, village: S.village, realms: S.realms, arena: S.arena, bestiary: S.bestiary,
+        advUI: S.advUI, toast, combo, flash, shakeCanvas, buzz, log,
+      });
+      S.v120.bind();
+      S.__toggleFace = toggleFace; S.__startCam = startCam; S.__startFace = startFace;
+    } catch (e) { console.warn('v120', e); errLog(e); }
+    try {
+      S.home = createHome({
+        THREE: lab.THREE, scene: lab.scene, lab, S, village: S.village, realms: S.realms, arena: S.arena,
+        bestiary: S.bestiary, world: lab.world, toast, combo, flash, buzz,
+      });
+      S.home.bind();
+    } catch (e) { console.warn('home', e); }
+    // 지형·물 삼각형을 4~6배 가볍게 (위치는 그대로 — 파내기·높이 그대로)
+    try { S.perf = S.arena?.lighten?.() || null; if (S.perf) log(`지형 ${S.perf.trisBefore} → ${S.perf.trisAfter}`); } catch (e) { }
     const oldStory = $('hm-story'); if (oldStory) oldStory.style.display = 'none';   // 새 📜 목표 칩으로 대체
     $('hm-book-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBook(); });
     $('hm-bag-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBag(); });
@@ -3808,6 +3872,68 @@ function api() {
     get adv() { return S.advUI; },
     story: () => S.village?.story || null,
     foes: () => S.village?.foes?.() || [],
+    // ⚔️ v1.2.0 검사용 (실기기 없이도 모든 기능을 수치로 확인)
+    v120: () => S.v120?.debug || null,
+    arena: () => ({ on: !!S.arena?.on, mode: S.arena?.mode || '', stats: S.arena?.stats || null }),
+    arenaTest: (on) => { try { if (on) S.arena?.enter('duel'); else S.arena?.exit(); } catch (e) { } return !!S.arena?.on; },
+    hole: (power = 1, range = 14) => { try { S.v120?.castBlackHole(power, range); } catch (e) { } return true; },
+    aoe: (x, z, r = 6, d = 30) => S.realms?.aoe?.(x, S.lab.world.ground(x, z) + 1, z, r, d)?.length ?? 0,
+    models: () => ({ ready: S.bestiary?.ready || [] }),
+    home: () => S.home?.debug || null,
+    giveGold: (n = 500) => { try { S.realms.addGold(n); return S.realms.stats.gold; } catch (e) { return 0; } },
+    build: (id) => S.home?.buildById?.(id) ?? false,
+    travel: (id) => { try { return S.realms?.teleportTo?.(id) || null; } catch (e) { return null; } },
+    homeOpen: () => { S.home?.open(); return true; },
+    homeRaid: () => !!S.home?.startRaid?.(true),
+    homeHitAll: (d = 300) => S.home?.attackAll?.(d) ?? 0,
+    memories: () => S.realms?.stats?.memories || {},
+    steles: () => S.v120?.steleList?.() || [],
+    memoryOpen: () => { const s = S.v120?.steleNear; if (!s) return false; try { S.v120.openMemory(S.v120.steleList ? { id: s } : null); } catch (e) { } return !!s; },
+    memoryOn: () => !!document.getElementById('hm-memory')?.classList.contains('on'),
+    face: () => ({ on: !!S.face?.on, cam: !!S.cam, ready: !!S.face?.ready, bad: !!S.face?.bad }),
+    faceStart: () => { const has = typeof S.__startCam; try { S.__startCam?.(); } catch (e) { return 'err:' + String(e); } return has; },
+    faceDbg: () => ({ cam: !!S.cam, on: !!S.face?.on, hasStart: typeof S.__startCam, hasFace: typeof S.__startFace, loading: !!S.loadingCam, toast: document.getElementById('hm-toast')?.textContent || '', media: !!navigator.mediaDevices?.getUserMedia }),
+    skills: () => (S.realms?.stats?.skills || []).slice(),
+    hurt: (n = 3) => { try { S.v120?.playerHit({ dmg: n }); } catch (e) { } return { cls: document.getElementById('hm-hurt')?.className || '', shake: document.getElementById('view')?.className || '' }; },
+    pops: () => Array.from(document.querySelectorAll('#hm-pops .pop.dmg')).filter((e) => e.classList.contains('go')).map((e) => e.textContent),
+    perf: () => ({ tris: S.arena?.stats?.tris || 0, blocks: S.arena?.stats?.blocks || 0, awake: S.arena?.stats?.awake || 0, before: S.perf?.trisBefore || 0, after: S.perf?.trisAfter || 0, water: S.perf?.water || 0, ground: S.perf?.ground || 0 }),
+    advance: (sec = 1, engine = false) => {
+      const n = Math.max(1, Math.ceil(sec / 0.05));
+      for (let i = 0; i < n; i++) {
+        if (engine) { try { S.lab?.step?.(0.05, 1); } catch (e) { } }
+        try { S.v120?.update(0.05); } catch (e) { }
+        try { S.village?.update(S.v120 ? S.v120.dtScale(0.05) : 0.05); } catch (e) { }
+        try { S.realms?.update(0.05); } catch (e) { }
+        try { S.home?.update(0.05); } catch (e) { }
+        try { S.arena?.update(0.05); } catch (e) { }
+        try { S.bestiary?.update(0.05, S.lab?.camera?.position); } catch (e) { }
+      }
+      return true;
+    },
+    joy: (x = 0, y = 0) => { S.joy.x = x; S.joy.y = y; return [S.joy.x, S.joy.y]; },
+    castHold: (on) => { S.castHold = !!on; S.capOn = !!on; return S.castHold; },
+    pos: () => { const f = S.lab.walker.feet; return { x: +f.x.toFixed(3), z: +f.z.toFixed(3), y: +f.y.toFixed(3), speed: +Math.hypot(S.lab.walker.vel.x || 0, S.lab.walker.vel.z || 0).toFixed(2) }; },
+    spawnFoe: (n = 2) => S.realms?.debug?.spawn?.(n) ?? 0,
+    spawnBoss: () => !!S.realms?.spawnBoss?.(),
+    duelWin: () => { try { return !!S.realms?.debug?.winDuel?.(); } catch (e) { return false; } },
+    beasts: () => (S.realms?.beasts || []).filter((b) => b.on).map((b) => ({ name: b.name, hp: Math.round(b.hp), boss: !!b.boss, model: !!b.model, x: +b.x.toFixed(1), z: +b.z.toFixed(1) })),
+    duelNow: () => {
+      try {
+        const p = S.lab.walker.feet;
+        const n = S.realms?.npcs?.find((q) => !q.inDuel);
+        if (!n) return null;
+        S.lab.teleport(n.x + 2, n.z + 2, n.x, n.z);
+        const r = S.realms.challenge(n.id);
+        return { ok: r.ok, why: r.why || '', id: n.id };
+      } catch (e) { return null; }
+    },
+    cam: (x, y, z, tx, ty, tz) => { try { S.lab.view([x, y, z], [tx, ty, tz]); return true; } catch (e) { return false; } },    camFree: () => { try { S.lab.view(null); return true; } catch (e) { return false; } },
+    arenaInfo: () => {
+      const g = S.arena?.group; if (!g) return null;
+      let n = 0, vis = 0; g.traverse((o) => { if (o.isMesh) { n++; if (o.visible) vis++; } });
+      const c = S.arena.centre;
+      return { meshes: n, visible: vis, centre: c, floor: !!g.children.length, blocks: S.arena.stats.blocks };
+    },
     slash: () => { doSlash(S.hands.Right); return true; },
     npc: () => { const f = S.lab?.walker?.feet; return f ? S.village?.npcNear?.(f.x, f.z, 6) || null : null; },
     fire: (power = 0.5) => {

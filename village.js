@@ -15,7 +15,7 @@
 const GRAV = 9.8;
 const TAU = Math.PI * 2;
 
-export function createVillage({ THREE, scene, world, groundY, player }) {
+export function createVillage({ THREE, scene, world, groundY, player, bestiary, onHit, onPlayerHit }) {
   const playerAt = typeof player === 'function' ? player : () => (world.walker?.feet || world.start || { x: 0, z: 0 });
   const rand = (() => { let s = 20261207; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const rnd = (a, b) => a + (b - a) * rand();
@@ -664,6 +664,8 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   wisp.instanceMatrix.setUsage(THREE.DynamicDrawUsage); wispCore.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   wisp.frustumCulled = wispCore.frustumCulled = false;
   group.add(wisp, wispCore);
+  // 가짜 도형 마물은 쓰지 않아요 — 진짜 GLB(그림자 부엉이·트롤)만 보이게 숨깁니다 (v1.2.0)
+  wisp.visible = false; wispCore.visible = false;
   // 빛나는 오라: 마물 하나에 스프라이트 하나(가벼운 덧그리기) — 멀리서도 바로 보여요
   const auraTex = (() => {
     const SZ = 64, c = document.createElement('canvas'); c.width = c.height = SZ;
@@ -682,10 +684,10 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
     sp.scale.setScalar(3.2); sp.visible = false; aurora.add(sp); auras.push(sp);
   }
   const wisps = [];
-  for (let i = 0; i < WISP_N; i++) wisps.push({ on: false, x: 0, z: 0, y: 0, tx: 0, tz: 0, hp: 1, maxHp: 1, ph: 0, rage: 0, boss: false, mirror: false, slow: 0, atk: 0, atkAt: -9, atkId: 0 });
+  for (let i = 0; i < WISP_N; i++) wisps.push({ on: false, x: 0, z: 0, y: 0, tx: 0, tz: 0, hp: 1, maxHp: 1, ph: 0, rage: 0, boss: false, mirror: false, slow: 0, atk: 0, atkAt: -9, atkId: 0, model: null });
 
   const state = {
-    peace: 100, kills: 0, waves: 0, nextWave: 6, threat: 0, calm: 0, level: 0,
+    peace: 100, kills: 0, waves: 0, nextWave: 6, threat: 0, calm: 0, level: 0, arena: false,
     started: false, lastSpawn: -99, boss: null, bossSpawned: false, bossKilled: 0, incoming: null,
   };
 
@@ -847,6 +849,20 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   function place(w, p, boss) {
     w.on = true; w.boss = !!boss; w.ph = Math.random() * TAU;
     w.slow = 0; w.rage = 0; w.atk = 0; w.atkAt = t - 3; w.x = p.x; w.z = p.z; w.y = gY(p.x, p.z) + 1.25;
+    if (bestiary) {
+      if (w.model) { bestiary.give(w.model); w.model = null; }
+      const key = boss ? 'troll' : 'owl';
+      try {
+        if (!bestiary.ready.includes(key)) {
+          bestiary.load(key).then(() => { if (w.on && !w.model) place(w, p, boss); }).catch(() => { });
+        } else {
+          w.model = bestiary.take(key, {
+            shadow: true, h: boss ? (w.mirror ? 3.6 : 3.4) : 1.15,
+            tint: boss ? (w.mirror ? 0x9fe4ff : 0x7a5a9a) : 0x7a5a9a,
+          });
+        }
+      } catch (e) { }
+    }
   }
 
   function spawnWave(nowT) {
@@ -880,16 +896,20 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
 
   function hurt(w, power) {
     if (!w.on) return false;
-    w.hp -= 0.6 + power;
+    const dmg = 0.6 + power;
+    w.hp -= dmg;
     w.rage = 1;
+    try { onHit?.({ x: w.x, y: w.y + (w.boss ? 1.6 : 0.7), z: w.z, dmg: Math.round(dmg * 16), name: w.boss ? '그림자 거인' : '그림자 부엉이', boss: !!w.boss, kill: w.hp <= 0, kind: 'shadow' }); } catch (e) { }
     if (w.hp > 0) return false;
     w.on = false;
+    if (w.model) { try { bestiary?.give(w.model); } catch (e) { } w.model = null; }
     state.kills++;
     story.got++;
     if (w.boss) {
       state.bossKilled++;
       state.boss = null;
       state.peace = Math.min(100, state.peace + 18);
+      try { onHit?.({ bossDown: true, name: '그림자 거인', x: w.x, y: w.y, z: w.z, dmg: 0 }); } catch (e) { }
       for (let i = 0; i < 26; i++) {
         const a = Math.random() * TAU, r = 1 + Math.random() * 3.2;
         const x = w.x + Math.cos(a) * r, z = w.z + Math.sin(a) * r;
@@ -1063,7 +1083,10 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
         w.x += Math.sin(t * 40 + w.ph) * 0.0035;
         if (w.atk <= 0) {
           const d2 = Math.hypot(w.x - pp.x, w.z - pp.z);
-          if (d2 < 4.2) { state.peace = Math.max(0, state.peace - (w.boss ? 4 : 2)); state.lastHit = t; startle(w.x, w.z, 6); }
+          if (d2 < 4.2) {
+            state.peace = Math.max(0, state.peace - (w.boss ? 4 : 2)); state.lastHit = t; startle(w.x, w.z, 6);
+            try { onPlayerHit?.({ dmg: w.boss ? 4 : 2, x: w.x, y: w.y, z: w.z, boss: !!w.boss }); } catch (e) { }
+          }
           w.x += (w.x - pp.x) / Math.max(0.6, d2) * 1.3;
           w.z += (w.z - pp.z) / Math.max(0.6, d2) * 1.3;
           w.atkAt = t;
@@ -1080,6 +1103,11 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
       }
       const gy = gY(w.x, w.z) + (w.boss ? 2.1 : 1.25) + Math.sin(t * 2.2 + w.ph) * (w.boss ? 0.3 : 0.18);
       w.y = gy;
+      if (w.model) {
+        const base = gy - (w.boss ? 2.1 : 1.25);
+        const yaw = Math.atan2(pp.x - w.x, pp.z - w.z);
+        bestiary?.pose(w.model, w.x, base + Math.sin(t * 2.4 + w.ph) * 0.06, w.z, yaw, w.atk > 0 ? 'run' : w.slow > 0 ? 'idle' : 'walk');
+      }
       const base = w.boss ? (w.mirror ? 3.4 : 3.0) : 1;
       const sc = base * (1 + (w.rage > 0 ? w.rage * (w.boss ? 0.18 : 0.25) : 0) + (w.atk > 0 ? 0.16 : 0));
       if (w.rage > 0) w.rage = Math.max(0, w.rage - dt * 0.9);
@@ -1185,6 +1213,19 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   /** 지금 마물이 있는 방향(월드 각도)과 거리 — HUD 나침반이 써요. */
   function threatInfo() { return state.threat ? { a: state.nearA, d: state.nearD, n: state.threat } : null; }
 
+  /** 결투장 집중 모드 — 건물·나무·주민은 숨기고 그림자 마물(진짜 모델)만 남겨요 */
+  function setArena(on) {
+    state.arena = !!on;
+    if (on) {
+      for (const c of group.children) { if (c.userData.__av === undefined) c.userData.__av = c.visible; c.visible = false; }
+      group.visible = true;                       // 마물 갱신은 계속 (모델은 group 밖 scene에 있어요)
+      for (const w of wisps) if (w.model) w.model.holder.visible = true;
+    } else {
+      for (const c of group.children) if (c.userData.__av !== undefined) { c.visible = c.userData.__av; delete c.userData.__av; }
+      group.visible = refreshVisible();
+    }
+  }
+
   function dispose() {
     scene.remove(group);
     unitBox.dispose(); plazaGeo.dispose(); plazaTex.dispose();
@@ -1197,7 +1238,7 @@ export function createVillage({ THREE, scene, world, groundY, player }) {
   }
 
   return {
-    group, update, step, blast, pull, gust, frost, thaw, reset, nearest, dispose, setDetail, startle, threatInfo, addPeace, threatNear, spawnNow: () => spawnWave(t), slash, repel,
+    group, update, step, blast, pull, gust, frost, thaw, reset, nearest, dispose, setDetail, startle, threatInfo, addPeace, threatNear, spawnNow: () => spawnWave(t), slash, repel, setArena,
     incomingNow: () => state.incoming,
     get count() { return blocks.length; },
     get awake() { return awake; },

@@ -38,6 +38,12 @@ export const SKILLS = [
   { key: 'cleave',     kr: '시공간 베기',    em: '⚔️', base: 'cleave',      dmg: 1.8,  rng: 1.1,  cd: 2.4, col: 0xffe6a8, unlock: 'npc:mors', desc: '공간째로 가르는 참격' },
   { key: 'redTemple',  kr: '영역 전개 · 붉은 신전', em: '🩸', base: 'tornado', dmg: 1.9, rng: 1.0, cd: 3.4, col: 0xff9a9a, unlock: 'npc:mors', desc: '붉은 신전이 적을 가둬요' },
   { key: 'timeStop',   kr: '시간 정지',      em: '⏳', base: 'time',        dmg: 1.2,  rng: 1.0,  cd: 3.6, col: 0xe0d4ff, unlock: 'npc:mors', desc: '찰나 동안 세상이 멈춰요' },
+
+  /* ── 🎮 Patch 리믹스 보스가 떨어뜨리는 마법 (v1.2.0) ── */
+  { key: 'smallMagic', kr: '작은 마법 · 별의 화살', em: '✴️', base: 'fire', dmg: 1.25, rng: 1.1, cd: 1.6, col: 0xffe6a0, unlock: 'boss:plains', desc: '초원의 대마법사가 남긴 마지막 한 발' },
+  { key: 'wyrdRune', kr: '뤼드 룬 · 서리 서약', em: 'ᚱ', base: 'frost', dmg: 1.35, rng: 1.0, cd: 2.0, col: 0xbfe8ff, unlock: 'boss:snow', desc: '눈 속에 묻힌 약속을 깨우는 룬' },
+  { key: 'terrarium', kr: '유리 온실 · 계절', em: '🪴', base: 'growth', dmg: 1.15, rng: 1.15, cd: 2.4, col: 0xa8f0c0, unlock: 'boss:garden', desc: '온실의 사계를 한꺼번에 불러와요' },
+  { key: 'solarFlare', kr: '태양 항해 · 플레어', em: '🌞', base: 'explosion', dmg: 1.85, rng: 1.2, cd: 3.0, col: 0xffd08a, unlock: 'boss:dusk', desc: '황혼의 배가 해를 끌어내려 쏘아요' },
 ];
 
 export const SKILL_INDEX = Object.fromEntries(SKILLS.map((s, i) => [s.key, i]));
@@ -62,4 +68,8 @@ export const UNLOCK_HINT = {
   raiden: '💧 유리 계곡 · 번개 정령사 라이덴',
   vega: '🌅 황혼의 천공 유적 · 별 항해사 베가',
   mors: '🏰 심연의 결투 성채 · 심연 기사 모르스',
+  plains: '🌿 바람의 초원 보스 · 결투의 대마법사',
+  snow: '❄️ 비르드홀름 보스 · 이끼 트롤',
+  garden: '💧 유리 계곡 보스 · 부엉이 왕',
+  dusk: '🌅 황혼 천공 보스 · 태양 항해자',
 };

@@ -213,16 +213,9 @@ export function mountAdventureUI({ THREE, realms, get, skills, onChoose, onToast
   function onEvent(kind, d) {
     try {
       if (kind === 'hit') {
-        const p = project(d.x, d.y, d.z) || { x: innerWidth / 2, y: innerHeight * 0.55 };
-        popup('HIT ' + Math.round(d.dmg), p.x, p.y, 'hit');
-        haptic(d.power > 0.75 ? [30, 20, 45] : [26]);
+        // v1.2.0: 큰 데미지 숫자·진동은 v120이 적 머리 위에 직접 띄워요 (중복 방지)
       } else if (kind === 'guard') {
-        const p = project(d.x, d.y, d.z) || { x: innerWidth / 2, y: innerHeight * 0.55 };
-        popup('GUARD', p.x, p.y, 'guard');
-        haptic(12);
       } else if (kind === 'miss') {
-        const p = project(d.x, d.y, d.z) || { x: innerWidth / 2, y: innerHeight * 0.55 };
-        popup('MISS', p.x, p.y, 'miss');
       } else if (kind === 'kill') {
         toast(`${d.em || '🗡'} ${d.name} 처치 · EXP +${d.exp} · 🪙 +${d.gold}`, 1500);
         haptic([35, 25, 55]);
@@ -248,7 +241,7 @@ export function mountAdventureUI({ THREE, realms, get, skills, onChoose, onToast
       } else if (kind === 'down') {
         toast('쓰러졌지만 다시 일어났어요 · 패널티 없음', 1800);
       } else if (kind === 'hurt') {
-        haptic(18);
+        // 진동은 v120 피격 연출이 담당
       } else if (kind === 'use') {
         toast(d.msg, 1500); refreshPanels();
       } else if (kind === 'quest') {
@@ -266,7 +259,7 @@ export function mountAdventureUI({ THREE, realms, get, skills, onChoose, onToast
       } else if (kind === 'npcDodge') {
         popup('MISS!', innerWidth / 2, innerHeight * 0.52, 'miss');
       } else if (kind === 'playerHit') {
-        haptic([20]);
+        // v120 피격 연출(진동·비네트·흔들림)이 담당
       }
     } catch (e) { }
   }

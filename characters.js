@@ -42,7 +42,7 @@ function createVrmActor({ THREE, scene, lite = false }) {
           bm.name = m.name || '';
           return bm;
         }
-        const mat = new THREE.MeshToonMaterial({
+        const mat = new THREE.MeshLambertMaterial({
           color: c ? new THREE.Color(c.r ?? 1, c.g ?? 1, c.b ?? 1) : 0xffffff,
           map: m.map || null,
           transparent: !!m.transparent,
