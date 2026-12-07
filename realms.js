@@ -407,15 +407,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     });
   }
   for (const n of NPCS) buildNpc(n);
-  setTimeout(loadWeapons, 1200);
 
   /* ── 경량 VRM '챔피언' — 이미 불러온 내 VRM을 한 번만 복제해, 가장 가까운 NPC 자리에 세워요.
         (추가 다운로드 0, 텍스처·지오메트리 공유, 동시에 한 명만) ── */
   let champ = null, champBones = null, champT = 0;
   function upgradeNpcVrm({ THREE: T, source, SkeletonUtils }) {
-    // VRM 복제는 기기·판에 따라 스키닝이 깨져 거대한 천처럼 보이는 경우가 있어 기본은 꺼 둬요.
-    // (도형 NPC + CC0 무기 + 망토/오라로 충분히 읽히고, 무게도 0에 가깝습니다)
-    if (true) return false;
+    // 이미 불러온 내 VRM을 한 번만 복제해 가장 가까운 NPC 자리에 세워요 (추가 다운로드 0).
+    // 복제가 실패하면 도형 NPC가 그대로 남아 안전해요.
     if (!T || !source || !SkeletonUtils?.clone || champ) return false;
     try {
       const c = SkeletonUtils.clone(source);
@@ -587,6 +585,8 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       }
     } catch (e) { }
   }
+
+  try { loadWeapons(); } catch (e) { console.warn('weapons:', e); }
 
   /* ── 상태 ── */
   const state = {
@@ -913,6 +913,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   /* ── 충돌 판정 ── */
   const POPUP = { x: 0, y: 0, z: 0 };
   function resolveShot(s) {
+    if (s.own !== 'p') return false;    // 적이 쏜 탄은 적을 맞히지 않아요(아군 오사 방지)
     // 대결 상대 우선
     const d = state.duel;
     const candidates = [];
