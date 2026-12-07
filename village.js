@@ -566,12 +566,13 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
   for (const k in meshes) { meshes[k].instanceMatrix.needsUpdate = true; if (meshes[k].instanceColor) meshes[k].instanceColor.needsUpdate = true; }
 
   /* ───────────── 펫 · 주민 (인스턴스) ───────────── */
-  const PET_N = 4;
+  const PET_N = 2;
   const petBody = new THREE.InstancedMesh(new THREE.SphereGeometry(0.34, 10, 8).scale(1, 0.82, 1.15), new THREE.MeshLambertMaterial({ color: 0xffffff }), PET_N);
   const petHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0xffffff }), PET_N);
   petBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage); petHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   petBody.frustumCulled = petHead.frustumCulled = false;
   group.add(petBody, petHead);
+  petBody.visible = petHead.visible = false;      // 도형 동물 대신 진짜 GLB(여우·토끼)를 써요
   const PET_COL = [0xf3e3c6, 0xd9b98c, 0xc9d8e8, 0xe8c4d0];
   const pets = [];
   for (let i = 0; i < PET_N; i++) {
@@ -582,12 +583,13 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
   if (petBody.instanceColor) petBody.instanceColor.needsUpdate = true;
   if (petHead.instanceColor) petHead.instanceColor.needsUpdate = true;
 
-  const FOLK_N = 6;
+  const FOLK_N = 3;
   const folkBody = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.29, 1.15, 8).translate(0, 0.72, 0), MAT.folk, FOLK_N);
   const folkHead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 9, 7).translate(0, 1.45, 0), MAT.folkHead, FOLK_N);
   folkBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage); folkHead.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   folkBody.frustumCulled = folkHead.frustumCulled = false;
   group.add(folkBody, folkHead);
+  folkBody.visible = folkHead.visible = false;    // 도형 주민 대신 진짜 3D 사람 모델
   const FOLK_COL = [0x8a9ec8, 0xc98f7a, 0x9dbf8f, 0xc8b06a, 0xb090c0, 0x7fa8a0];
   const folk = [];
   for (let i = 0; i < FOLK_N; i++) {
@@ -610,11 +612,29 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
     const body = new THREE.Mesh(npcBody, new THREE.MeshLambertMaterial({ color: n.c }));
     const head = new THREE.Mesh(npcHead, MAT.folkHead);
     g.add(body, head);
+    body.visible = head.visible = false;          // 도형 대신 진짜 3D 사람 모델
     g.position.set(p.x, gY(p.x, p.z), p.z);
     g.rotation.y = Math.atan2(cx - p.x, cz - p.z);
     group.add(g);
     return { name: n.name, x: p.x, z: p.z, g, ph: i * 2.1, yaw: g.rotation.y };
   });
+  /* ── 진짜 3D 사람·동물 (GLB) — 도형 주민/펫/NPC는 숨기고 이 모델들을 써요 ── */
+  const actors = { folk: [], pets: [], npcs: [] };
+  let actorsTried = false;
+  async function initActors() {
+    if (actorsTried || !bestiary) return;
+    actorsTried = true;
+    try {
+      await bestiary.load('villager');
+      await bestiary.load('fox');
+      await bestiary.load('rabbit');
+      for (let i = 0; i < FOLK_N; i++) actors.folk.push(await bestiary.take('villager', { h: 1.55 + (i % 2) * 0.07, tint: [0x8fb8e8, 0xc8a0e0, 0x9fd8b0][i % 3] }));
+      for (let i = 0; i < PET_N; i++) actors.pets.push(await bestiary.take(i ? 'rabbit' : 'fox', { h: i ? 0.4 : 0.55, tint: i ? 0xe8d8c0 : 0xffe0b0 }));
+      for (let i = 0; i < npcs.length; i++) actors.npcs.push(await bestiary.take('villager', { h: 1.62, tint: [0xc8b06a, 0x9fc0e0, 0xd8a0b0][i % 3] }));
+    } catch (e) { }
+  }
+  setTimeout(initActors, 1500);
+
   // 장로 옆 작은 등
   {
     const p = at(2.4, 4.4), y = gY(p.x, p.z);
@@ -1040,6 +1060,8 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
       const ex = p.x - yard.x, ez = p.z - yard.z, ed = Math.hypot(ex, ez), lim = yard.half - 0.4;
       if (ed > lim) { p.x = yard.x + ex / ed * lim; p.z = yard.z + ez / ed * lim; p.tx = p.x; p.tz = p.z; }
       const gy = gY(p.x, p.z) + 0.32 + Math.sin(t * 4 + p.ph) * 0.04;
+      const pa = actors.pets[i];
+      if (pa && !state.arena) bestiary?.pose(pa, p.x, gY(p.x, p.z), p.z, p.yaw, p.flee > 0 ? 'run' : 'walk');
       q4.setFromAxisAngle(v3.set(0, 1, 0), p.yaw);
       m4.compose(s3.set(p.x, gy, p.z), q4, v3.set(1, 1, 1));
       petBody.setMatrixAt(i, m4);
@@ -1057,6 +1079,8 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
       f.yaw = Math.atan2(nx - f.x, nz - f.z) || f.yaw;
       f.x = nx; f.z = nz;
       const gy = gY(f.x, f.z) + Math.abs(Math.sin(t * 5 + f.ph)) * 0.04;
+      const fa = actors.folk[i];
+      if (fa && !state.arena) bestiary?.pose(fa, f.x, gY(f.x, f.z), f.z, f.yaw, f.panic > 0 ? 'run' : 'walk');
       q4.setFromAxisAngle(v3.set(0, 1, 0), f.yaw);
       m4.compose(s3.set(f.x, gy, f.z), q4, v3.set(1, 1, 1));
       folkBody.setMatrixAt(i, m4);
@@ -1142,6 +1166,14 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
     state.nearD = nearD;
     state.nearA = nearA;
 
+    // 이름 있는 마을 사람 자세 (낮은 빈도)
+    if (t - (state.npcPoseAt || 0) > 0.5) {
+      state.npcPoseAt = t;
+      for (let i = 0; i < npcs.length; i++) {
+        const n = npcs[i], a = actors.npcs[i];
+        if (a && !state.arena) bestiary?.pose(a, n.x, gY(n.x, n.z), n.z, n.yaw, 'idle');
+      }
+    }
     // 등불은 밤에만 은은하게
     const dark = 0.55 + 0.45 * Math.sin(t * 0.05);
     for (const h of lampTops) h.material.color.setRGB(1, 0.94 * dark + 0.06, 0.72 * dark + 0.1);
@@ -1221,6 +1253,7 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
       for (const c of group.children) { if (c.userData.__av === undefined) c.userData.__av = c.visible; c.visible = false; }
       group.visible = true;                       // 마물 갱신은 계속 (모델은 group 밖 scene에 있어요)
       for (const w of wisps) if (w.model) w.model.holder.visible = true;
+      for (const list of Object.values(actors)) for (const a of list) if (a) a.holder.visible = false;
     } else {
       for (const c of group.children) if (c.userData.__av !== undefined) { c.visible = c.userData.__av; delete c.userData.__av; }
       group.visible = refreshVisible();
