@@ -81,6 +81,7 @@ export function mountPvp({ THREE, scene, lab, get, toast }) {
     if (wt) wt.textContent = st === 'connecting' ? '연결하는 중… (1~3초)' : '상대를 기다리는 중 · 링크를 보내 주세요';
     const live = st === 'live';
     $('pvp-duel')?.classList.toggle('on', live);
+    $('hm')?.classList.toggle('duel', live);
     if (live) { panel(false); }
     paintSt();
   }
