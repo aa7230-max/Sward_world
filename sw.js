@@ -2,7 +2,7 @@
    코드(HTML·JS)는 네트워크 우선 → 배포하면 다음에 열 때 바로 새 판을 받아요(오프라인이면 캐시).
    그림·소리 같은 무거운 정적 파일은 캐시 우선 → 두 번째부터 빠르게 떠요.
    VRM 모델(20MB)은 일부러 캐시하지 않아요 — 폰 저장 공간을 조용히 먹지 않게. */
-const CACHE = 'sword-world-v2';
+const CACHE = 'sword-world-v3';
 const SHELL = [
   './',
   './index.html',

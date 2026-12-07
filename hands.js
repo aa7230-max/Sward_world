@@ -2031,6 +2031,8 @@ function bindMenu() {
     if (m === 'quit') { quitWorld(); return; }
     if (m === 'install') { askInstall(); return; }
     if (m === 'reload') { location.reload(); return; }
+    if (m === 'update') { window.__swordCheckUpdate?.(); return; }
+    if (m === 'update-apply') { window.__swordApplyUpdate?.(); return; }
     if (m === 'lock') {
       S.auto.on = !S.auto.on;
       b.classList.toggle('on', S.auto.on);

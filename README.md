@@ -18,7 +18,8 @@ git add -A && git commit -m "..." && git push origin main
 ```
 
 - 저장소 `Settings → Pages` 에서 **Source: Deploy from a branch / Branch: main / (root)** 로 한 번만 켜 두면 됩니다.
-- 고칠 때 `version.json`의 `version`(예: `1.0.3`)과 `builtAt`도 같이 올려 주세요. 게임 안 `⚔️ 설정` 아래 판 번호로 보입니다.
+- 고칠 때 `version.json`의 `version`(예: `1.0.8`)과 `builtAt`도 같이 올려 주세요. 게임 안 `⚔️ 설정` 아래 판 번호로 보입니다.
+- `index.html` 인라인 스크립트의 `CLIENT_VERSION`도 **같은 값**으로 올려 주세요. 게임 안 `⚔️ 설정 → 버전 · 업데이트 → 🔄 업데이트 확인`이 이 값과 `version.json`을 비교해, 다르면 \"🆕 새 버전이 있어요 → 지금 업데이트 적용\"을 띄웁니다(캐시를 비우고 다시 엽니다).
 - (선택) 나중에 빌드 단계나 판 번호 자동 스탬프가 필요하면 GitHub 앱에 `workflows` 권한을 주고 `.github/workflows/pages.yml`(Actions 배포)로 바꾸면 됩니다.
 
 서비스 워커(`sw.js`)는 **코드는 네트워크 우선**(배포하면 다음에 열 때 새 판), **그림·소리는 캐시 우선**입니다.
