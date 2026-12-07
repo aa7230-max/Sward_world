@@ -492,6 +492,84 @@
       /* 설정 아래 작은 판 번호 */
       #hm-ver { font-size: 9px; letter-spacing: 0.06em; opacity: 0.5; text-align: center; margin: 7px 0 3px; }
       #hm-ver b { font-weight: 600; opacity: 0.9; }
+
+      /* ══════════════════════════════════════════════════════════════
+         2026-12-07 · 승룡님 요청: ① 안내/HUD를 더 작고 가볍게
+         ② 화면 가운데를 비우고 알림·충전 안내는 가장자리로
+         ③ 행동 버튼 4개는 오른쪽 아래 2×2 대신 가로 1열
+         ══════════════════════════════════════════════════════════════ */
+      /* ① 글자·여백 한 단계 작게 */
+      #hm-story { padding: 4px 10px 5px; border-radius: 12px; }
+      #hm-story .ch { font-size: 8.5px; letter-spacing: 0.12em; }
+      #hm-story .goal { font-size: 9.5px; }
+      #hm-guide { font-size: 10.5px; padding: 3px 10px; }
+      #hm-toast { font-size: 11px; padding: 6px 10px; border-radius: 10px; line-height: 1.4; }
+      #hm-combo { font-size: 16px; letter-spacing: 0.1em; }
+      #hm-combo small { font-size: 9.5px; letter-spacing: 0.14em; }
+      #hm-menu { width: 174px; }
+      #hm-menu .sec { font-size: 8px; margin: 6px 2px 3px; }
+      #hm-menu button { padding: 5px 3px; border-radius: 9px; }
+      #hm-menu button small { font-size: 8.5px; }
+      #hm-menu button.wide { padding: 7px 9px; font-size: 12px; }
+      #hm-ver { margin: 5px 0 2px; }
+      .handcard { width: 132px; height: 32px; border-radius: 10px; gap: 6px; padding: 0 8px 0 7px; }
+      .handcard .ic { width: 16px; height: 16px; font-size: 8.5px; }
+      .handcard .nm { font-size: 8.5px; }
+      .handcard .sk { font-size: 10.5px; }
+      .handcard .meter { height: 17px; }
+      .handcard .cd { right: 14px; bottom: 2px; font-size: 8.5px; }
+      #hm-help .card { padding: 14px 16px; font-size: 11.5px; line-height: 1.62; border-radius: 16px; }
+      #hm-help h2 { font-size: 14px; }
+      #hm-help h3 { margin: 10px 0 1px; font-size: 10px; }
+      #hm-help p { margin: 3px 0; }
+      #hm-help .card .close { margin: 10px auto 0; padding: 8px 22px; font-size: 11.5px; }
+      #hm-palette .card { padding: 12px; border-radius: 16px; }
+      #hm-palette h3 { font-size: 12.5px; }
+      #hm-palette p.sub { font-size: 10px; margin-bottom: 9px; }
+      #hm-palette .slot { height: 38px; border-radius: 10px; }
+      #hm-palette .grid button { padding: 7px 3px; font-size: 17px; }
+      #hm-palette .close { margin: 10px auto 0; padding: 8px 22px; font-size: 11.5px; }
+      #hm-scan .card { padding: 12px 13px 10px; }
+      #hm-scan h3 { font-size: 12.5px; }
+      #hm-up .card { padding: 11px; }
+      #hm-pet { padding: 5px 9px 6px; border-radius: 12px; }
+      #hm-pet b { font-size: 8.5px; }
+      #hm-pet span { font-size: 10.5px; }
+
+      /* ② 가운데 비우기 — 알림은 왼쪽(손 카드 아래), 콤보·충전 안내는 오른쪽 가장자리 */
+      #hm-toast { left: var(--safe-l); right: auto; top: calc(var(--hands-top) + 78px); bottom: auto;
+        transform: translateY(6px) scale(0.99); max-width: 45vw; text-align: left; }
+      #hm-toast.on { transform: none; }
+      #hm-combo { left: auto; right: var(--safe-r); top: 30%; transform: translateX(6px); text-align: right; }
+      #hm-combo.on { transform: none; }
+      #hm-combo small { text-align: right; max-width: 44vw; }
+      #hm-guide { left: auto; right: var(--safe-r); bottom: calc(var(--safe) + 92px); transform: none;
+        max-width: 54vw; text-align: right; line-height: 1.35; }
+      /* 마을 사람 말풍선도 가운데 대신 왼쪽 아래로 (작게) */
+      #hm-npc { left: var(--safe-l); bottom: calc(var(--safe) + 198px); transform: translateY(8px); max-width: min(70vw, 320px); }
+      #hm-npc.on { transform: none; }
+      #hm-npc b { font-size: 9px; }
+      #hm-npc span { font-size: 11px; }
+
+      /* ③ 행동 버튼 4개: 오른쪽 아래 가로 1열 (오른손은 카메라 제스처에 쓰도록 낮게) */
+      #hm-actions { display: flex; flex-direction: row; align-items: flex-end; gap: 8px; }
+      .abtn { width: 54px; height: 54px; flex: none; }
+      .abtn .ic { width: 20px; height: 20px; }
+      .abtn .ic svg { width: 19px; height: 19px; }
+      .abtn small { font-size: 8px; }
+      @media (max-width: 400px) {
+        .abtn { width: 48px; height: 48px; }
+        #hm-actions { gap: 6px; }
+        .abtn .ic { width: 18px; height: 18px; }
+        .abtn small { font-size: 7.5px; }
+        #hm-toast { max-width: 48vw; }
+        #hm-guide { max-width: 58vw; }
+      }
+      @media (max-height: 620px) {
+        .abtn { width: 46px; height: 46px; }
+        #hm-actions { gap: 6px; }
+        #hm-combo { top: 24%; }
+      }
     </style>
   </head>
   <body>
