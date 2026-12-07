@@ -821,12 +821,9 @@
       }
 
       /* 👁️ 얼굴시선 1탭 버튼 (상단 오른쪽) */
-      #hm-face-btn { all: unset; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 7px; border-radius: 8px;
-        pointer-events: auto; cursor: pointer; font-size: 9.5px; letter-spacing: 0.02em; color: #ffe9bd; white-space: nowrap;
-        background: linear-gradient(180deg, rgba(30, 22, 52, 0.9), rgba(14, 10, 28, 0.85));
-        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.35); }
-      #hm-face-btn.on { box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.95), 0 0 14px rgba(120, 210, 255, 0.55); color: #dff6ff; background: linear-gradient(180deg, rgba(30, 52, 78, 0.95), rgba(12, 20, 34, 0.9)); }
-      #hm-face-btn:active { transform: scale(0.94); }
+      #hm-side #hm-face-btn { font-size: 16px; position: relative; }
+      #hm-side #hm-face-btn.on { box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.95), 0 0 16px rgba(120, 210, 255, 0.55); background: linear-gradient(180deg, rgba(30, 52, 78, 0.95), rgba(12, 20, 34, 0.9)); }
+      #hm-side #hm-face-btn.on::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: #6cf08a; box-shadow: 0 0 6px #6cf08a; }
 
       /* 🕯 기억의 비석 버튼 + 이야기 카드 */
       #hm-memory-btn { position: absolute; left: 50%; bottom: calc(var(--safe) + 276px); transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
@@ -890,12 +887,13 @@
     <div id="hm">
       <div id="hm-load"><div class="mk">⚔️</div><div class="nm">소드 월드</div><div class="bar"><i></i></div></div>
       <!-- v1.1.0 모험 HUD: Lv · EXP · 공격력 -->
-      <div id="hm-lv"><span class="lv">Lv.<b id="hm-lv-n">1</b></span><div class="bar"><i id="hm-lv-exp"></i></div><span id="hm-lv-atk">ATK +0%</span><button id="hm-face-btn" aria-label="얼굴시선 켜기" title="얼굴시선">👁️ 얼굴</button></div>
+      <div id="hm-lv"><span class="lv">Lv.<b id="hm-lv-n">1</b></span><div class="bar"><i id="hm-lv-exp"></i></div><span id="hm-lv-atk">ATK +0%</span></div>
       <div id="hm-quest"><span id="hm-quest-goal">📜 1장 · 요괴 3마리</span><span id="hm-quest-dir"><i id="hm-quest-arrow">➤</i><b id="hm-quest-dist">0m</b></span></div>
       <div id="hm-side">
         <button id="hm-book-btn" aria-label="마법 스킬 도서">📖</button>
         <button id="hm-bag-btn" aria-label="가방">🎒</button>
         <button id="hm-map-btn" aria-label="지도 · 빠른 이동">🗺️</button>
+        <button id="hm-face-btn" aria-label="얼굴시선 켜기" title="얼굴시선 · 1탭으로 켜기">👁️</button>
       </div>
       <div id="hm-top">
         <div id="hm-guard">

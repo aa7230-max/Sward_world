@@ -289,7 +289,8 @@ export function createV120({ THREE, lab, S, village, realms, arena, bestiary, ad
     const paint = () => {
       const on = !!S.face?.on;
       b.classList.toggle('on', on);
-      b.innerHTML = on ? '👁️ 얼굴시선 <b>켜짐</b>' : '👁️ 얼굴시선';
+      b.textContent = '👁️';
+      b.title = on ? '얼굴시선 켜짐 · 눌러서 끄기' : '얼굴시선 켜기 (카메라도 함께)';
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
     b.addEventListener('pointerdown', (e) => {
