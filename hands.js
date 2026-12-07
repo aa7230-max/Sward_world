@@ -17,6 +17,7 @@
 
 import { createCharacters } from './characters.js';
 import { createCloudPet } from './petcloud.js';
+import { mountPvp } from './pvp.js';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -72,6 +73,8 @@ const VIB = {
   explosion: [26, 34, 30], singularity: [30, 52, 24, 52, 40], tornado: [13, 24, 13], time: [10, 26, 10], cleave: [12, 22],
 };
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+// 화면 배율 상한: 고해상도 폰(3배 화면)에서 3배로 그리면 GPU가 남아나지 않아요 — 1.25배까지만.
+const DPR_MAX = 1.25;
 
 // 스킬 칸 8개: 0~3 = 오른손(1~4번), 4~7 = 왼손(6~9번)
 const SLOT_NUM = [1, 2, 3, 4, 6, 7, 8, 9];
@@ -1771,21 +1774,23 @@ function applyQuality(force) {
     const byLevel = [1, 0.86, 0.78, 0.7, 0.62][clamp(S.level, 0, 4)];
     pr = Math.max(S.dprMin, Math.min(base, base * byLevel));
   }
-  S.dpr = pr;
+  S.dpr = Math.min(pr, DPR_MAX);      // 어떤 설정에서도 1.25배를 넘기지 않아요
   try {
-    r.setPixelRatio(pr);
+    r.setPixelRatio(S.dpr);
     // 해상도를 바꾸면 게임의 후처리 판(render target)도 새 크기로 다시 잡아야 해요.
     // (이걸 빼면 후처리 판과 화면 크기가 어긋나 화면이 새까맣게 나와요)
     window.dispatchEvent(new Event('resize'));
     postFit(true);
   } catch (e) { }
-  // 그림자: 단계가 올라가면 꺼요. 켜져 있을 땐 해상도를 낮춰요.
-  const wantShadow = S.qMode === 2 ? true : (S.qMode === 1 ? false : S.level < 1);
+  // 그림자: 실시간 그림자 맵은 끄고, 발밑에 가짜 타원 그림자만 둡니다(기본).
+  // 화질 '선명하게'를 골랐을 때만 진짜 그림자를 켜요 — 그림자 맵은 장면을 한 번 더 그리는 셈이라 폰에서 가장 비싼 옵션이에요.
+  const wantShadow = S.qMode === 2;
   if (r.shadowMap && r.shadowMap.enabled !== wantShadow) {
     r.shadowMap.enabled = wantShadow;
     r.shadowMap.needsUpdate = true;
     S.shadowOn = wantShadow;
   }
+  S.shadowOn = wantShadow;
   if (wantShadow && !S.shadowShrunk) {
     S.lab.scene?.traverse?.((o) => {
       if (o.isDirectionalLight && o.castShadow && o.shadow && o.shadow.mapSize.x > 1024) {
@@ -1798,8 +1803,8 @@ function applyQuality(force) {
   }
   // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한)
   S.particleCap = [900, 760, 620, 480, 380][clamp(S.level, 0, 4)];
-  // 손 추론 간격 (화면 그리기 60fps 와 분리해 20~24fps 로만 돌려요)
-  S.inferEvery = [42, 45, 48, 54, 60][clamp(S.level, 0, 4)];
+  // 손 추론 간격: 화면 그리기(60fps)와 분리해 15~20fps(50~66ms)로만 돌려요 — 카메라 추론이 렌더를 잡아먹지 않게.
+  S.inferEvery = [50, 54, 58, 62, 66][clamp(S.level, 0, 4)];
   // 가시거리
   const far = [6000, 5200, 4200, 3400, 2600][clamp(S.level, 0, 4)];
   if (S.lab?.camera && S.lab.camera.far !== far) { S.lab.camera.far = far; S.lab.camera.updateProjectionMatrix(); }
@@ -1899,6 +1904,17 @@ function frame() {
       }
     }
     if (S.chars) S.chars.update(dt, { casting: S.castHold, hidden: S.charKey === 'wizard' || !S.charThird, sitting: S.sit, flying: S.fly });
+    if (S.blob) {
+      const w = S.lab?.walker; if (w) {
+        const gy = S.lab.world?.ground ? S.lab.world.ground(w.feet.x, w.feet.z) : w.feet.y;
+        const h = clamp((w.feet.y || 0) - gy, 0, 8);
+        S.blob.position.set(w.feet.x, gy + 0.03, w.feet.z);
+        S.blob.visible = !S.shadowOn;
+        const k = 1 + h * 0.22;
+        S.blob.scale.set(k, k, 1);
+        S.blob.material.opacity = clamp(0.3 - h * 0.035, 0.06, 0.3);
+      }
+    }
     if (t - dbgAt > 240) { dbgAt = t; paintDebug(); }
   } catch (e) { errLog(e); }
   S.lastFrameAt = t;
@@ -2038,6 +2054,7 @@ function bindMenu() {
     if (m === 'help') { showHelp(true); return; }
     if (m === 'reset') { resetWorld(); return; }
     if (m === 'debug') { S.debug = !S.debug; b.classList.toggle('on', S.debug); paintDebug(); return; }
+    if (m === 'pvp') { S.menu = false; menu?.classList.remove('on'); btn?.classList.remove('on'); S.pvp?.open(); return; }
     if (m.startsWith('char:')) setChar(m.slice(5));
   });
   // 바깥을 누르면 접어요
@@ -3018,7 +3035,7 @@ async function boot() {
   S.lab = lab; S.THREE = lab.THREE;
   S.v3 = new S.THREE.Vector3(); S.v3b = new S.THREE.Vector3(); S.dir = new S.THREE.Vector3();
   S.charKey = S.charKey || 'grum';
-  try { lab.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 0.9)); } catch (e) { }
+  try { lab.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 0.9, DPR_MAX)); } catch (e) { }
 
   // 우리가 얹는 마을·VRM만 빛을 받으니, 그 둘을 위한 하늘빛을 따로 넣어요
   try {
@@ -3098,6 +3115,22 @@ async function boot() {
   }
 
   S.chars = createCharacters({ THREE: lab.THREE, scene: lab.scene, lab });
+
+  // 발밑 가짜 그림자 — 진짜 그림자 맵을 끄는 대신, 캐릭터가 땅에 붙어 보이게.
+  try {
+    const sh = new S.THREE.Mesh(
+      new S.THREE.CircleGeometry(0.52, 18),
+      new S.THREE.MeshBasicMaterial({ color: 0x0a0714, transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    sh.rotation.x = -Math.PI / 2;
+    sh.renderOrder = 1;
+    sh.frustumCulled = false;
+    lab.scene.add(sh);
+    S.blob = sh;
+  } catch (e) { }
+
+  // ⚔️ 1:1 링크 대전 (시그널링은 구름 Worker, 대전 데이터는 P2P)
+  try { S.pvp = mountPvp({ THREE: lab.THREE, scene: lab.scene, lab, get: () => S, toast, log }); } catch (e) { console.warn('pvp:', e); }
 
   // HUD 다리
   S.hands.Right.card = $('hm-card-r'); S.hands.Left.card = $('hm-card-l');
@@ -3191,6 +3224,7 @@ async function boot() {
   window.addEventListener('keydown', firstCam, { once: true });
 
   window.GrumMagic = api();
+  window.GrumPvp = S.pvp;
 }
 
 function buildWard() {
