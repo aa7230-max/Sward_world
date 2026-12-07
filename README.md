@@ -4,7 +4,8 @@
 구름(`aa7230-max/clover`) 앱 안에 들어 있던 판을 **따로 떼어 내** 이 저장소가 스스로 배포합니다.
 
 - **열어 보기**: https://aa7230-max.github.io/Sward_world/
-- **전용 앱(APK)**: `downloads/sword-world.apk` (v1.0.2 · 진동 다리 `AndroidVibe` 포함)
+- **전용 앱(APK) v1.0.2** (진동 다리 `AndroidVibe` 포함): https://aa7230-max.github.io/Sward_world/apk/sword-world.apk
+  - 기존 앱 위에 그대로 덮어 설치됩니다(같은 패키지·같은 서명 키).
 - **폰에 앱처럼 설치**: 위 주소를 크롬으로 열고 → 오른쪽 위 `⋮` → **홈 화면에 추가**(또는 주소창의 설치 아이콘)
   - 게임 안 `⚔️ 설정 → 📲 홈 화면에 추가`를 눌러도 같은 안내가 떠요.
 - **구름 앱에서 열기**: 구름 앱 → 앱 칸 `⚔️ 소드 월드`. 앱은 이 주소를 그대로 띄우고, 펫 목소리·나가기 신호만 `postMessage`로 주고받습니다.
