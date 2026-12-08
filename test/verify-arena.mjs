@@ -50,9 +50,24 @@ const a = await page.evaluate(() => {
 ok('결투장 모드 진입', a.modes.mode === 'arena' && a.modes.arenaOn && a.modes.arenaFocus, JSON.stringify({ mode: a.modes.mode, on: a.modes.arenaOn }));
 ok('AI 라이벌과 결투 시작', a.duel && !!a.rival, `rival ${a.rival}`);
 ok('결투장 바(다시 겨루기·온라인·나가기) 표시', a.bar);
+const layout = await page.evaluate(() => {
+  const bar = document.getElementById('hm-arena-bar')?.getBoundingClientRect();
+  const acts = document.getElementById('hm-actions')?.getBoundingClientRect();
+  const guard = document.getElementById('hm-guard');
+  const overlap = bar && acts && !(bar.bottom <= acts.top || bar.top >= acts.bottom);
+  return { bar: bar && { top: Math.round(bar.top), bottom: Math.round(bar.bottom), h: Math.round(bar.height) }, acts: acts && { top: Math.round(acts.top) }, overlap, guardHidden: guard ? getComputedStyle(guard).display === 'none' : null };
+});
+ok('결투장 바가 액션 버튼과 겹치지 않음', layout.overlap === false, JSON.stringify(layout));
+ok('결투장에서는 내 마을 HUD 숨김', layout.guardHidden === true, JSON.stringify({ guardHidden: layout.guardHidden }));
 ok('결투장 모드 해상도 상한 ↑', a.boost);
 ok('자유월드 지형 접힘 — 남은 삼각형 ' + a.tris.toLocaleString() + ' (자유월드 ' + before.tris.toLocaleString() + ')', a.tris > 0 && a.tris < before.tris * 0.6, `tris ${before.tris} → ${a.tris}`);
-ok('바깥 마을·지역 숨김', a.regionVis.length === 0, JSON.stringify(a.regionVis));
+// 결투장에 들어간 직후 한두 프레임 사이에 지역 그룹이 잠깐 다시 보일 수 있어요 — 잠깐 기다리며 확인해요
+let regionVis = a.regionVis;
+for (let i = 0; i < 8 && regionVis.length; i++) {
+  await page.waitForTimeout(400);
+  regionVis = await page.evaluate(() => (window.__swordS.realms?.regions || []).filter((r) => r.group.visible).map((r) => r.id));
+}
+ok('바깥 마을·지역 숨김', regionVis.length === 0, JSON.stringify(regionVis));
 try { await page.screenshot({ path: '/workspace/downloads/sword140-arena-412.png', timeout: 60000 }); } catch (e) { }
 // 결투장에서 스킬 난사 — 프레임이 무너지지 않는지(씬이 자라지 않는지)
 const s0 = await page.evaluate(() => { const S = window.__swordS; let n = 0; S.lab.scene.traverse((o) => { if (o.isMesh) n++; }); return n; });

@@ -244,6 +244,9 @@ export function mountModes({ S, lab, get, toast, log, combo, refreshUI }) {
     try { const f = lab.walker.feet; M.ret = { x: f.x, z: f.z, look: lab.walker.yaw || 0 }; } catch (e) { M.ret = null; }
     // 결투장은 지금 선 자리 앞쪽에 펼쳐요 (자유월드 지형은 통째로 숨겨요)
     try { S.arena?.enter('rival', { at: feet, yaw: lab.walker.yaw }); } catch (e) { log('결투장 준비 실패 · ' + (e?.message || e)); }
+    // 결투장 진입이 어떤 이유로 일찍 끝났어도, 바깥 세계는 반드시 접혀 있게 한 번 더 확인해요(idempotent)
+    try { S.realms?.setArena?.(true); } catch (e) { }
+    try { for (const r of (S.realms?.regions || [])) if (r.group && r.group.visible) { r.__av = true; r.group.visible = false; } } catch (e) { }
     // 플레이어를 결투장 가운데로 — 모드에 들어오면 바로 겨룰 수 있게
     const c = S.arena?.centre;
     if (c) {
@@ -323,7 +326,11 @@ export function mountModes({ S, lab, get, toast, log, combo, refreshUI }) {
   /* ═════════════ 매 프레임 ═════════════ */
   function update(dt) {
     M.t += dt;
-    if (S.arenaFocus && M.t - (M.barAt || 0) > 0.5) { M.barAt = M.t; paintBar(true); }
+    if (S.arenaFocus && M.t - (M.barAt || 0) > 0.5) {
+      M.barAt = M.t; paintBar(true);
+      // 바깥 마을·지역이 다시 보이면 즉시 접어요 (결투장 밖 배경이 새어 나오지 않게)
+      try { for (const r of (S.realms?.regions || [])) if (r.group && r.group.visible) { r.__av = true; r.group.visible = false; } } catch (e) { }
+    }
   }
 
   return {
