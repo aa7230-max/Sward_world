@@ -1,0 +1,1 @@
+var e=new URL(`page_turn-ClPNB4P7.ogg`,import.meta.url).href;export{e as default};

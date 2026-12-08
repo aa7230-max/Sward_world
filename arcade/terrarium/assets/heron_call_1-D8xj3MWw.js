@@ -1,0 +1,1 @@
+var e=new URL(`heron_call_1-DOxPU7hO.ogg`,import.meta.url).href;export{e as default};

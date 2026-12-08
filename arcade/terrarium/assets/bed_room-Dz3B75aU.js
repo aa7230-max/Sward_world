@@ -1,0 +1,1 @@
+var e=new URL(`bed_room-Cetdl58k.ogg`,import.meta.url).href;export{e as default};

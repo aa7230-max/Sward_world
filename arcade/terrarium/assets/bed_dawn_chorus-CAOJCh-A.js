@@ -1,0 +1,1 @@
+var e=new URL(`bed_dawn_chorus-DLIvJofS.ogg`,import.meta.url).href;export{e as default};

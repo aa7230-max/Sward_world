@@ -1,0 +1,1 @@
+var e=new URL(`thunder_far_2-DTClT97R.ogg`,import.meta.url).href;export{e as default};

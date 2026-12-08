@@ -1,0 +1,1 @@
+var e=new URL(`magnifier_open-w57cdjGv.ogg`,import.meta.url).href;export{e as default};

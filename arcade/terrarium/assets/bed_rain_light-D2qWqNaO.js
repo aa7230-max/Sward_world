@@ -1,0 +1,1 @@
+var e=new URL(`bed_rain_light-3dB-hXkZ.ogg`,import.meta.url).href;export{e as default};

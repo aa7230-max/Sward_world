@@ -1,0 +1,1 @@
+var e=new URL(`bed_stream-DcssU_UQ.ogg`,import.meta.url).href;export{e as default};

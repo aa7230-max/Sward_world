@@ -1,0 +1,1 @@
+var e=new URL(`cloud_grab-AtwkZwKf.ogg`,import.meta.url).href;export{e as default};

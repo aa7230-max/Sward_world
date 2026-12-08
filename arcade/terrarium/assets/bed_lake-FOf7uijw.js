@@ -1,0 +1,1 @@
+var e=new URL(`bed_lake-DrfCvYlm.ogg`,import.meta.url).href;export{e as default};

@@ -1,0 +1,1 @@
+var e=new URL(`fox_bark_2-bFQWAUbw.ogg`,import.meta.url).href;export{e as default};

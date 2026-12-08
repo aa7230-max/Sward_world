@@ -1,0 +1,1 @@
+var e=new URL(`ice_creak_1-Cyh7m3lU.ogg`,import.meta.url).href;export{e as default};

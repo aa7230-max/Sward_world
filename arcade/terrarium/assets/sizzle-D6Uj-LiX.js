@@ -1,0 +1,1 @@
+var e=new URL(`sizzle-DJTmPedw.ogg`,import.meta.url).href;export{e as default};

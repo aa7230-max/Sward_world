@@ -1,0 +1,1 @@
+var e=new URL(`ui_click_1-okKuAPRh.ogg`,import.meta.url).href;export{e as default};
