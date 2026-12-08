@@ -30,12 +30,16 @@
             return true;
           }
         } catch (e) { }
-        try { if (navigator.vibrate) { navigator.vibrate(arr); return true; } } catch (e) { }
+        // v1.3.2 — 브라우저는 '사용자 터치' 전의 진동 요청을 막고 콘솔에 오류를 남겨요.
+        //   첫 터치(__vibeOn) 뒤에만 불러 콘솔을 깨끗하게 유지해요(앱 판 AndroidVibe는 위에서 이미 울렸어요).
+        try { if (navigator.vibrate && window.__vibeOn) { navigator.vibrate(arr); return true; } } catch (e) { }
         return false;
       };
       // 첫 터치로 '사용자 활성화'를 만들어 두면 브라우저 판에서도 진동이 살아나요.
       (() => {
-        const wake = () => { try { navigator.vibrate?.(0); } catch (e) { } window.__vibeOn = true; removeEventListener('pointerdown', wake); };
+        // v1.3.2 — 게임 시작을 위해 우리가 보내는 '합성' pointerdown(isTrusted=false)은 사용자 터치가 아니에요.
+        //   그때 navigator.vibrate 를 부르면 브라우저가 막고 콘솔에 오류를 남기니, 진짜 터치에서만 깨워요.
+        const wake = (ev) => { if (ev && ev.isTrusted === false) return; try { navigator.vibrate?.(0); } catch (e) { } window.__vibeOn = true; removeEventListener('pointerdown', wake); };
         addEventListener('pointerdown', wake, { passive: true });
       })();
     </script>
