@@ -443,8 +443,9 @@ export function createHome({ THREE, scene, lab, S, village, realms, arena, besti
 
   function levelNow() {
     const st = state().home;
-    const built = Object.keys(H.built).length;
-    return clamp(1 + built + Math.floor((st.prosperity || 0) / 45), 1, 9);
+    // 처음부터 서 있는 집·샘은 '기본'이라 세지 않아요 — 하나 지을 때마다 Lv +1
+    const grown = Object.keys(H.built).filter((id) => !(BUILDINGS.find((b) => b.id === id) || {}).starter).length;
+    return clamp(1 + grown + Math.floor((st.prosperity || 0) / 45), 1, 9);
   }
 
   function bind() {
