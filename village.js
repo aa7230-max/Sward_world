@@ -678,7 +678,7 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
   }
 
   /* ───────────── 마물(그림자) ───────────── */
-  const WISP_N = 6;
+  const WISP_N = (typeof window !== 'undefined' && window.__swordPadSpec) ? 4 : 6;
   const wisp = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.55, 0), MAT.wisp, WISP_N);
   const wispCore = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 0), MAT.wispCore, WISP_N);
   wisp.instanceMatrix.setUsage(THREE.DynamicDrawUsage); wispCore.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -861,13 +861,22 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
     const p = playerAt();
     const f = chapterRegion();
     const base = Math.atan2(f.x - p.x, f.z - p.z);
-    const a = base + (Math.random() - 0.5) * 2.0;      // ±57° — 시야 안에 들어와요
+    // v1.3.0: 화면에 뚝 튀어나오지 않게 — 26m 밖, 그리고 보는 방향(±42°) 밖에서 나타나요.
+    const yaw = Number(world?.walker?.yaw) || 0;
+    let a = base + (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.4);
+    for (let i = 0; i < 8; i++) {
+      const dx = Math.sin(a), dz = Math.cos(a);
+      const dot = dx * Math.sin(yaw) + dz * Math.cos(yaw);   // 1에 가까우면 정면
+      if (dot < 0.66) break;                                  // ±49° 밖이면 OK
+      a += (dot > 0 ? 0.5 : -0.5);
+    }
     const r = dist;
     return { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r, a };
   }
 
   function place(w, p, boss) {
     w.on = true; w.boss = !!boss; w.ph = Math.random() * TAU;
+    w.emerge = w.emergeMax = boss ? 1.15 : 0.85;        // 작게 나타나 제 크기로 (팝인 방지)
     w.slow = 0; w.rage = 0; w.atk = 0; w.atkAt = t - 3; w.x = p.x; w.z = p.z; w.y = gY(p.x, p.z) + 1.25;
     if (bestiary) {
       if (w.model) { bestiary.give(w.model); w.model = null; }
@@ -894,7 +903,7 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
     // 1) 그림자 웨이브 → 2) 다 쫓아낸 뒤 거인 보스
     if (ch.boss && story.minions >= ch.kills && !state.bossSpawned) {
       const w = wisps.find((x) => !x.on) || wisps[0];
-      place(w, spawnPos(13 + Math.random() * 4), true);
+      place(w, spawnPos(26 + Math.random() * 7), true);
       w.mirror = !!ch.mirror;
       w.hp = w.maxHp = 14 + story.cycle * 4 + story.i * 2 + (ch.mirror ? 4 : 0);
       state.bossSpawned = true; state.boss = w; made++;
@@ -907,7 +916,7 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
     for (const w of wisps) {
       if (w.on || made >= many || live >= 3) continue;
       if (w === state.boss) continue;
-      place(w, spawnPos(12 + Math.random() * 10), false);
+      place(w, spawnPos(26 + Math.random() * 9), false);
       w.hp = w.maxHp = 2;
       made++; live++;
     }
@@ -1131,7 +1140,15 @@ export function createVillage({ THREE, scene, world, groundY, player, bestiary, 
         const base = gy - (w.boss ? 2.1 : 1.25);
         const yaw = Math.atan2(pp.x - w.x, pp.z - w.z);
         bestiary?.pose(w.model, w.x, base + Math.sin(t * 2.4 + w.ph) * 0.06, w.z, yaw, w.atk > 0 ? 'run' : w.slow > 0 ? 'idle' : 'walk');
+        // 소환 등장: 그림자 오라 속에서 작게 → 제 크기로
+        if (w.emerge > 0) {
+          const e = 1 - w.emerge / (w.emergeMax || 0.85);
+          w.model.holder.scale.setScalar(0.28 + 0.72 * (1 - Math.pow(1 - e, 3)));
+        } else {
+          w.model.holder.scale.setScalar(1);
+        }
       }
+      if (w.emerge > 0) w.emerge = Math.max(0, w.emerge - dt);
       const base = w.boss ? (w.mirror ? 3.4 : 3.0) : 1;
       const sc = base * (1 + (w.rage > 0 ? w.rage * (w.boss ? 0.18 : 0.25) : 0) + (w.atk > 0 ? 0.16 : 0));
       if (w.rage > 0) w.rage = Math.max(0, w.rage - dt * 0.9);

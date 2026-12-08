@@ -81,8 +81,10 @@ export function createArena({ THREE, scene, lab, world, player, village, realms,
         const bb = g.boundingBox;
         const flat = Math.abs(bb.max.y - bb.min.y) < 0.01;
         // 물(평평한 52만) → 8칸마다, 지형(18만) → 2칸마다. 12만짜리 풀·나무는 모양이 살아야 해서 그대로.
+        // 패드는 지형을 한 단계 더 성기게(3칸마다) — 20만 → 9만 삼각형
+        const step = (typeof window !== 'undefined' && window.__swordPadSpec) ? 3 : 2;
         if (flat && n > 300000) { out.water += decimateGrid(o, 8); o.userData.__lite = 'water'; }
-        else if (!flat && n <= 220000) { out.ground += decimateGrid(o, 2); o.userData.__lite = 'ground'; }
+        else if (!flat && n <= 220000) { out.ground += decimateGrid(o, step); o.userData.__lite = 'ground'; }
       }
       const after = countScene(scene);
       out.trisAfter = after.tris;

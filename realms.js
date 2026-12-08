@@ -530,7 +530,8 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     return { g, body, head, bodyMat, tail, legs, eyeL, eyeR, mark };
   }
   const beasts = [];
-  const BEAST_MAX = 5;
+  // 패드는 동시에 그리는 적 수를 줄여요(3마리) — 폰은 5마리
+  const BEAST_MAX = (typeof window !== 'undefined' && window.__swordPadSpec) ? 3 : 5;
   for (let i = 0; i < BEAST_MAX; i++) {
     const m = buildBeastMesh();
     /* ⚔️ 1.2.1: 모델이 준비되기 전에도 '적이 여기 있다'가 보이게 — 바닥 그림자 링(항상) */
@@ -581,6 +582,33 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     q.m.visible = true;
     q.m.material.opacity = 0.62;
   }
+  /* ── 소환 포탈 — 적이 카메라 앞에서 뚝 튀어나오지 않게, 빛의 고리와 함께 서서히 나타나요 ── */
+  const portals = [];
+  for (let i = 0; i < 4; i++) {
+    const m = mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 1, 1, 1, 0, 0, 0);
+    m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 5; scene.add(m);
+    portals.push({ m, t: 0, life: 0, r: 1 });
+  }
+  function portal(x, z, r, life = 0.95) {
+    const q = portals.find((p) => p.t <= 0) || portals[0];
+    q.t = q.life = life; q.r = r;
+    q.m.position.set(x, gY(x, z) + 0.05, z);
+    q.m.scale.set(r * 0.5, r * 0.5, 1);
+    q.m.material.opacity = 0.0;
+    q.m.visible = true;
+  }
+  function updatePortals(dt) {
+    for (const q of portals) {
+      if (q.t <= 0) continue;
+      q.t -= dt;
+      const k = 1 - clamp(q.t / q.life, 0, 1);              // 0 → 1
+      q.m.material.opacity = k < 0.35 ? k / 0.35 * 0.55 : (1 - (k - 0.35) / 0.65) * 0.55;
+      const rr = q.r * (0.55 + 0.75 * k);
+      q.m.scale.set(rr, rr, 1);
+      if (q.t <= 0) { q.m.visible = false; q.m.material.opacity = 0; }
+    }
+  }
+
   function updateTele(dt) {
     for (const q of tele) {
       if (q.t <= 0) continue;
@@ -825,11 +853,15 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     const p = playerAt();
     let bx = reg.x + rnd(-reg.radius * 0.4, reg.radius * 0.4);
     let bz = reg.z + rnd(-reg.radius * 0.4, reg.radius * 0.4);
-    // 플레이어 가까이(12~26m)에, 물이 아닌 땅에
-    for (let i = 0; i < 10; i++) {
-      const a = rnd(0, TAU), d = rnd(12, 26);
+    // v1.3.0: 26~36m 밖, 가능하면 **시야 원추 밖**에 나타나요(화면에 뚝 튀어나오던 팝인 제거).
+    //        화면 안에 서야 할 때는 소환 포탈 + 작은 크기에서 자라나는 등장으로 부드럽게.
+    let okFallback = false;
+    for (let i = 0; i < 18; i++) {
+      const a = rnd(0, TAU), d = rnd(26, 36);
       const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
-      if (gY(x, z) > water + 0.4 && Math.hypot(x - reg.x, z - reg.z) < reg.radius * 0.9) { bx = x; bz = z; break; }
+      if (!(gY(x, z) > water + 0.4 && Math.hypot(x - reg.x, z - reg.z) < reg.radius * 0.95)) continue;
+      if (!inView(x, z)) { bx = x; bz = z; okFallback = true; break; }
+      if (!okFallback) { bx = x; bz = z; okFallback = true; }
     }
     const isBoss = !!bossKind;
     const def = isBoss ? { key: 'boss', name: reg.boss?.name || '보스', em: reg.boss?.em || '👑', hp: 260 + reg.tier * 120, dmg: 10 + reg.tier * 4, sp: 1.15, size: 1.6, model: reg.boss?.model || 'troll', h: reg.boss?.h } : reg.beasts[(Math.random() * reg.beasts.length) | 0];
@@ -841,11 +873,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     s.x = bx; s.z = bz; s.y = gY(bx, bz); s.home.x = bx; s.home.z = bz;
     s.guard = 0; s.dash = 0; s.atkT = rnd(2, 5); s.tele = 0; s.cool = rnd(1, 2.5); s.alert = 0; s.alertT = 0; s.ph = rnd(0, TAU); s.aliveAt = performance.now();
     s.g.position.set(bx, s.y, bz);
-    s.g.scale.setScalar(Math.max(0.6, s.size || 1));
+    s.g.scale.setScalar(Math.max(0.6, s.size || 1) * 0.3);
     s.g.rotation.y = Math.atan2(p.x - bx, p.z - bz);
+    s.emerge = s.emergeMax = isBoss ? 1.1 : 0.8;            // 작은 크기 → 제 크기로 자라나요
+    try { portal(bx, bz, (isBoss ? 2.4 : 1.25) * Math.max(0.7, s.size || 1), isBoss ? 1.2 : 0.9); } catch (e) { }
     s.bodyMat?.color?.setHex(def.col || 0xffffff);
     if (s.ringMat) s.ringMat.color.setHex(isBoss ? 0xff7a9a : 0xffd9a0);
-    s.g.visible = true;                        // 모델이 오기 전까지는 실루엣(로딩 즉시 3D로 교체)
+    s.g.visible = true;                        // 포탈 위에서 작게 나타나 자라나요(모델이 준비되면 3D로 교체)
     modelFor(s, def, isBoss);                  // → 성공하면 여기서 s.g.visible=false
     if (isBoss) {
       state.regionBoss = s;
@@ -1181,8 +1215,18 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       if (state.arena && !b.boss) { if (b.model) b.model.holder.visible = false; b.g.visible = false; if (b.ring) b.ring.visible = false; continue; }
       if (d > 50) { b.g.visible = false; if (b.ring) b.ring.visible = false; if (b.model) b.model.holder.visible = false; continue; }
       b.g.visible = !b.model;               // 진짜 모델이 없을 때만 실루엣
-      b.g.scale.setScalar(Math.max(0.6, b.size || 1));
       b.ph += dt;
+      // 소환 등장: 작게 → 제 크기로 (실루엣·진짜 모델 둘 다)
+      if (b.emerge > 0) {
+        b.emerge = Math.max(0, b.emerge - dt);
+        const e = 1 - b.emerge / (b.emergeMax || 0.8);
+        const ek = 0.3 + 0.7 * (1 - Math.pow(1 - e, 3));
+        b.g.scale.setScalar(Math.max(0.6, b.size || 1) * ek);
+        if (b.model) b.model.holder.scale.setScalar(ek);
+      } else {
+        b.g.scale.setScalar(Math.max(0.6, b.size || 1));
+        if (b.model) b.model.holder.scale.setScalar(1);
+      }
       const near = d < 20;
       if (near && !b.alert) { b.alert = 1; b.alertT = 1.4; if (b.mark) b.mark.visible = true; }
       if (b.alertT > 0) { b.alertT -= dt; if (b.alertT <= 0 && b.mark) b.mark.visible = false; }
@@ -1377,6 +1421,7 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   /* ── 매 프레임 ── */  /* ── 매 프레임 ── */
   let T = 0;
   function update(dt) {
+    try { updatePortals(dt); } catch (e) { }
     T += dt;
     const p = playerAt();
     if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) return;

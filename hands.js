@@ -15,18 +15,18 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.2.1';
-import { createCloudPet } from './petcloud.js?v=1.2.1';
-import { mountPvp } from './pvp.js?v=1.2.1';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.2.1';
-import { createRealms } from './realms.js?v=1.2.1';
-import { mountAdventureUI } from './adventure-ui.js?v=1.2.1';
-import { createArena } from './arena.js?v=1.2.1';
-import { createBestiary } from './monsters.js?v=1.2.1';
-import { createV120 } from './v120.js?v=1.2.1';
-import { createHome } from './home.js?v=1.2.1';
-import { createGuide } from './guide.js?v=1.2.1';
-import { createRemix } from './remix.js?v=1.2.1';
+import { createCharacters } from './characters.js?v=1.3.0';
+import { createCloudPet } from './petcloud.js?v=1.3.0';
+import { mountPvp } from './pvp.js?v=1.3.0';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.0';
+import { createRealms } from './realms.js?v=1.3.0';
+import { mountAdventureUI } from './adventure-ui.js?v=1.3.0';
+import { createArena } from './arena.js?v=1.3.0';
+import { createBestiary } from './monsters.js?v=1.3.0';
+import { createV120 } from './v120.js?v=1.3.0';
+import { createHome } from './home.js?v=1.3.0';
+import { createGuide } from './guide.js?v=1.3.0';
+import { createRemix } from './remix.js?v=1.3.0';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -62,7 +62,7 @@ const SPELLS = SKILLS;
 const IDX = Object.fromEntries(SPELLS.map((s, i) => [s.key, i]));
 const CHAR_KR = { grum: '☁️ 구름', water: '💧 워터', wizard: '🧙 마법사' };
 const Q_KR = ['자동', '부드럽게', '선명하게'];
-const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', flip: 'sword.fliphand', sound: 'sword.sound' };
+const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', qpref: 'sword.qpref', flip: 'sword.fliphand', sound: 'sword.sound' };
 
 /* 스킬마다 다른 쿨타임 — 도서(skills.js)에 적힌 값을 쓰고, 없으면 기본값 */
 const CD_OF = Object.fromEntries(SPELLS.map((s) => [s.key, s.cd]));
@@ -73,11 +73,12 @@ const VIB = {
   explosion: [26, 34, 30], singularity: [30, 52, 24, 52, 40], tornado: [13, 24, 13], time: [10, 26, 10], cleave: [12, 22],
 };
 const FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-// 화면 배율 상한 — v1.1.1 초경량: 장축 760px · DPR 0.75 를 넘지 않게 잡아요.
-// (패드·폴드의 2200×1800 화면을 DPR 2로 그리면 픽셀이 4배 → 이 캡으로 1/3~1/4로 줄입니다.
-//  필레이트가 병목인 기기에서 프레임이 확 오르는 지점이에요. '일반'은 1024px/1.0.)
-const RENDER_CAP = { ultra: 760, normal: 1024 };
-const DPR_MAX = 0.75;          // 초경량에서도 이 위로는 올리지 않아요 (0.65~0.75 대)
+// 화면 배율 — v1.3.0: 캐릭터·UI가 뭉개지지 않게 DPR 1.0~1.25로 되돌렸어요.
+// (v1.1.1의 장축 760px · DPR 0.75는 가벼웠지만 윤곽이 뭉개졌어요. 무게는 그림자 OFF·폴리곤·동적 해상도로 잡고,
+//  픽셀 배율만 선명한 쪽으로 올립니다. 캡은 '이보다 크게는 안 그린다'는 상한일 뿐이에요.)
+const RENDER_CAP = { ultra: 1600, normal: 1920 };
+const DPR_MIN = 1.0;           // 이 아래로는 내리지 않아요 (선명도 하한)
+const DPR_MAX = 1.25;          // 이 위로는 올리지 않아요 (발열·필레이트 상한)
 
 /* 🔊 소리 켜기/끄기 — 효과음(Sfx)과 게임 원본 소리를 한 번에 다뤄요.
    게임 원본의 소리 엔진은 `window.lab.sound` 로 안 잡혀요(원본이 만든 직후에 변수를 채우지 못해요).
@@ -150,7 +151,8 @@ const S = {
   castHold: false, releaseFrames: 0, capOn: false, range: 11, rangeMul: 1,
   wardOn: false, wardSide: '', wardK: 0, wardRipple: 0, wardOffAt: 0,
   // 화면·품질
-  fps: 60, fpsN: 0, fpsAt: now(), frameMs: 16, qMode: 0, level: 0, dpr: 0.72, dprMin: 0.55,
+  fps: 60, fpsN: 0, fpsAt: now(), frameMs: 16, qMode: 0, level: 0, dpr: 0.72, dprMin: 0.95,
+  qPref: 0, pad: false,        // 화질 모드(0 균형 · 1 초경량 · 2 선명) · 패드(태블릿) 감지
   dprCap: 0.75, slowAt: 0, fastAt: 0, shadowOn: false, particleCap: 260, far: 3200,
   dyn: 1, dynAt: 0, dynUpAt: 0,
   // 수호
@@ -175,6 +177,8 @@ const S = {
   wardAt: 0, parryAt: 0, parryReady: 0, parryN: 0, inc: null,
   prayer: { on: false, k: 0, at: 0, orb: null, ring: null, glow: null, ptsAt: 0, cdAcc: 0 },
 };
+// 검사·디버그용 손잡이 (배포 화면에는 아무 영향 없음)
+try { window.__swordS = S; } catch (e) { }
 
 /* ───────────────────────── 작은 도우미 ───────────────────────── */
 function toast(text, ms = 2000) {
@@ -373,12 +377,17 @@ function loadPrefs() {
   } catch (e) { }
   try { const c = localStorage.getItem(LS.char); if (c && CHAR_KR[c]) S.charKey = c; } catch (e) { }
   try { const q = Number(localStorage.getItem(LS.q)); if (q === 0 || q === 1 || q === 2) S.qMode = q; } catch (e) { }
-  // ⚡ 초경량 / ✨ 일반 — 저장된 값이 없으면 '패드·고해상도 기기'는 초경량으로 시작해요
+  // 📱 패드(태블릿) 감지 — 폰보다 픽셀이 훨씬 많아 Fill-rate에 먼저 걸려요.
+  //    (Z 폴드 안쪽 화면처럼 애매한 크기는 폰으로 둡니다: 장축 900 미만)
+  try { S.pad = Math.max(innerWidth || 0, innerHeight || 0) >= 900 && Math.min(innerWidth || 0, innerHeight || 0) >= 600; } catch (e) { S.pad = false; }
+  try { window.__swordPadSpec = S.pad; } catch (e) { }
+  // ⚡ 초경량 / ⚖️ 균형 / ✨ 선명 — 저장된 값이 없으면 패드는 '균형', 폰은 '균형'으로 시작해요
   try {
-    const u = localStorage.getItem(LS.ultra);
-    if (u === '0') S.ultra = false; else if (u === '1') S.ultra = true;
-    else S.ultra = Math.max(screen.width, screen.height) >= 900 || (devicePixelRatio || 1) >= 2;
+    const qp = Number(localStorage.getItem(LS.qpref));
+    if (qp === 0 || qp === 1 || qp === 2) S.qPref = qp;
+    else { const u = localStorage.getItem(LS.ultra); S.qPref = u === '1' ? 1 : 0; }
   } catch (e) { }
+  S.ultra = S.qPref === 1;
   try { const f = localStorage.getItem(LS.flip); if (f === '0') S.flipHand = false; else if (f === '1') S.flipHand = true; } catch (e) { }
   // 🔊 소리 — 기본은 켬. 끄면 우리 효과음(Sfx)과 게임 원본 소리를 함께 음소거해요.
   try { if (localStorage.getItem(LS.sound) === '0') S.soundOn = false; } catch (e) { }
@@ -1607,7 +1616,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.2.1', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.3.0', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -1747,12 +1756,16 @@ function paintHand(h) {
 function paintHands() { paintHand(S.hands.Right); paintHand(S.hands.Left); }
 
 function paintGuard() {
-  const fill = $('hm-peace-fill'), num = $('hm-peace-num'), kills = $('hm-kills');
-  const p = clamp(S.peace, 0, 100);
+  const fill = $('hm-peace-fill'), num = $('hm-peace-num');
+  // 🏡 v1.3.0 — 마을 Lv · 성벽 HP · 번영도 · 주민을 한 줄에
+  const wall = S.home?.wall || { hp: 100, max: 100 };
+  const p = clamp((wall.hp / Math.max(1, wall.max)) * 100, 0, 100);
   if (fill) { fill.style.transform = `scaleX(${p / 100})`; fill.classList.toggle('low', p < 45); }
-  if (num) num.textContent = `${Math.round(p)}%`;
-  if (kills) kills.textContent = String(S.kills);
-  const mp = $('hm-mp'); if (mp) mp.textContent = String(S.up.pts);
+  if (num) num.textContent = `🛡 ${Math.round(p)}%`;
+  const lv = $('hm-vlv'); if (lv) lv.textContent = `Lv.${S.home?.level || 1}`;
+  const pros = $('hm-pros'); if (pros) pros.textContent = String(Math.round(S.home?.prosperity || 0));
+  const folk = $('hm-folk'); if (folk) folk.textContent = String(S.home?.villagers || 0);
+  const rb = $('hm-raid-btn'); if (rb) rb.classList.toggle('hot', !!S.home?.alert);
   const th = $('hm-threat');
   if (th) {
     const info = S.village?.threatInfo?.();
@@ -2066,7 +2079,10 @@ function setFly(on) {
 }
 
 /* ───────────────────────── 품질 (FPS 자동) ───────────────────────── */
-/** 화면 드로잉 버퍼를 장축 RENDER_CAP(초경량 760 / 일반 1024)px으로 캡 — 패드·폴드 GPU 부하의 핵심 */
+/** 화면 드로잉 버퍼 — 선명도(DPR ≥ 1.0)를 지키고, 대신 **픽셀 상한**으로 패드 Fill-rate를 줄여요.
+    · 폰: DPR 1.0~1.25 (장축 1600~1800px 상한)
+    · 패드: DPR 1.0 상한(최소 0.94) · 장축 1100~1280px 상한 → 픽셀 수를 1/2~1/4로
+    · 버벅이면 동적 해상도(dyn 1.0→0.85)로 한 단계 더 — 업스케일 번짐은 화질 모드에서 조절해요. */
 let fitBusy = false;
 function fitRenderSize(log) {
   const r = S.lab?.renderer, c = r?.domElement;
@@ -2076,19 +2092,21 @@ function fitRenderSize(log) {
     const cw = Math.max(1, c.clientWidth || innerWidth || 1);
     const ch = Math.max(1, c.clientHeight || innerHeight || 1);
     const long = Math.max(cw, ch);
-    const cap = S.ultra ? RENDER_CAP.ultra : RENDER_CAP.normal;
-    const dprMax = S.ultra ? DPR_MAX : 1.0;          // 초경량 0.75 · 일반 1.0
-    let pr = Math.min(devicePixelRatio || 1, dprMax, cap / long, DPR_MAX);
-    // 자동 품질이 단계를 내리면 그만큼 더 낮춰요 (캡 안에서만)
-    if (S.qMode === 0) pr = Math.max(S.dprMin, pr * [1, 0.92, 0.86, 0.8, 0.75][clamp(S.level, 0, 4)]);
-    // 📱 동적 해상도: 폰이 버벅이면 0.7배까지 스스로 낮춰 프레임을 지켜요
-    pr *= clamp(S.dyn || 1, 0.7, 1);
-    pr = Math.max(0.45, Math.min(pr, dprMax));
+    const pad = !!S.pad, qp = S.qPref | 0;
+    // 화질 모드별 상한 (장축 CSS px)
+    const capLong = qp === 1 ? (pad ? 1400 : 1400) : qp === 2 ? 1920 : (pad ? 1280 : 1800);
+    const topDpr = qp === 2 ? 1.25 : (pad ? 1.0 : (qp === 1 ? 1.0 : 1.25));   // 패드는 기본 1.0 — 번짐 없이 1:1
+    const minDpr = qp === 1 ? (pad ? 0.94 : 1.0) : 1.0;      // 초경량에서만 0.94까지 (그 아래로는 안 내려요)
+    const top = Math.min(topDpr, capLong / long);
+    let pr = Math.max(minDpr, Math.min(devicePixelRatio || 1, top));
+    if (S.qMode === 0) pr = Math.max(minDpr, pr * [1, 0.97, 0.94, 0.92, 0.9][clamp(S.level, 0, 4)]);
+    pr *= clamp(S.dyn || 1, pad ? 0.85 : 0.9, 1);            // 동적 해상도 하한: 패드 0.85 · 폰 0.9
+    pr = Math.max(minDpr, Math.min(pr, top));
     if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
     r.setSize(cw, ch, false);
     S.dpr = pr;
     postFit(true);
-    if (log) log(`해상도 캡 · ${Math.round(cw * pr)}×${Math.round(ch * pr)} (DPR ${pr.toFixed(2)})`);
+    if (log) log(`해상도 · ${Math.round(cw * pr)}×${Math.round(ch * pr)} (DPR ${pr.toFixed(2)}${pad ? ' · 패드' : ''})`);
   } catch (e) { } finally { fitBusy = false; }
 }
 
@@ -2109,13 +2127,16 @@ function killShadows(r) {
   return did;
 }
 
-function setUltra(on) {
-  S.ultra = !!on;
-  S.level = 0;
+function setUltra(on) { setQPref(on ? 1 : 0); }
+/** 화질 모드: 0 균형 · 1 초경량 · 2 선명 */
+function setQPref(n) {
+  S.qPref = clamp(n | 0, 0, 2);
+  S.ultra = S.qPref === 1;
+  S.level = 0; S.dyn = 1; S.dynAt = 0; S.dynUpAt = 0; S.padSlowN = 0;
   applyQuality(true);
-  const b = document.querySelector('#hm-menu [data-mode="ultra"]');
-  toast(S.ultra ? '⚡ 초경량 · 해상도 760px · 그림자 끔 · 동시 소리 4개' : '✨ 일반 · 해상도와 그림자를 조금 더', 2100);
-  log(S.ultra ? '초경량 켬' : '일반 화질');
+  toast(['⚖️ 균형 — 선명하게, 느려지면 스스로 조절해요', '⚡ 초경량 — 패드에서도 매끄럽게', '✨ 선명 — 픽셀을 최대한 살려요'][S.qPref], 2100);
+  log(`화질 · ${['⚖️균형', '⚡초경량', '✨선명'][S.qPref]}`);
+  try { localStorage.setItem(LS.qpref, String(S.qPref)); localStorage.setItem(LS.ultra, S.ultra ? '1' : '0'); } catch (e) { }
 }
 
 function applyQuality(force) {
@@ -2123,23 +2144,25 @@ function applyQuality(force) {
   fitRenderSize(force ? null : null);
   // 그림자 맵은 항상 꺼요(발밑 가짜 타원 그림자만 사용) — 초경량·일반 모두
   killShadows(r);
-  // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한) — v1.1.1에서 대폭 낮춤
-  S.particleCap = S.ultra ? [180, 160, 140, 120, 100][clamp(S.level, 0, 4)] : [420, 380, 340, 300, 260][clamp(S.level, 0, 4)];
-  // 손 추론 간격: 화면 그리기(60fps)와 분리 — 초경량은 66~80ms로 더 느긋하게
-  S.inferEvery = S.ultra ? [66, 70, 74, 78, 82][clamp(S.level, 0, 4)] : [50, 54, 58, 62, 66][clamp(S.level, 0, 4)];
+  // 파티클 상한(원본 이펙트는 그대로 두고, 아주 많아질 때만 상한) — 패드는 60%로 더 보수적
+  const lv = clamp(S.level, 0, 4), pad = !!S.pad, qp = S.qPref | 0;
+  const pcap = qp === 2 ? [520, 470, 430, 390, 350] : qp === 1 ? [140, 130, 120, 110, 100] : [320, 290, 260, 230, 200];
+  S.particleCap = pad ? Math.round(pcap[lv] * 0.6) : pcap[lv];
+  // 손 추론 간격: 화면 그리기(60fps)와 분리 — 패드는 12~15fps(66~82ms)로 보수적으로
+  S.inferEvery = (pad || qp === 1) ? [66, 70, 74, 78, 82][lv] : [50, 54, 58, 62, 66][lv];
   // 가시거리 — 먼 마을은 어차피 컬링하니 안개 끝만 줄여요
-  const far = S.ultra ? [2400, 2200, 2000, 1800, 1600][clamp(S.level, 0, 4)] : [4200, 3600, 3000, 2600, 2200][clamp(S.level, 0, 4)];
+  const far = pad ? [2000, 1850, 1700, 1550, 1400][lv] : (qp === 2 ? [4400, 4000, 3600, 3200, 2800] : [3600, 3200, 2900, 2600, 2300])[lv];
   if (S.lab?.camera && S.lab.camera.far !== far) { S.lab.camera.far = far; S.lab.camera.updateProjectionMatrix(); }
   S.far = far;
   fitSky();
   // 마을·바깥 지역 디테일/가시 반경
-  try { S.village?.setDetail?.(S.level); } catch (e) { }
+  try { S.village?.setDetail?.(Math.min(4, S.level + (S.pad ? 1 : 0))); } catch (e) { }
   try { S.realms?.setUltra?.(S.ultra); } catch (e) { }
   const btn = document.querySelector('#hm-menu [data-mode="quality"] small');
   if (btn) btn.textContent = Q_KR[S.qMode];
-  const ub = $('hm-btn-ultra'), nb = $('hm-btn-normal');
-  ub?.classList.toggle('on', S.ultra); nb?.classList.toggle('on', !S.ultra);
-  if (force) log(`품질 · ${S.ultra ? '⚡초경량' : '✨일반'} (DPR ${S.dpr.toFixed(2)}, 단계 ${S.level})`);
+  const ub = $('hm-btn-ultra'), nb = $('hm-btn-normal'), sb = $('hm-btn-sharp');
+  ub?.classList.toggle('on', S.qPref === 1); nb?.classList.toggle('on', S.qPref === 0); sb?.classList.toggle('on', S.qPref === 2);
+  if (force) log(`화질 · ${['⚖️균형', '⚡초경량', '✨선명'][S.qPref]} (DPR ${S.dpr.toFixed(2)}, 단계 ${S.level}${S.pad ? ' · 패드' : ''})`);
   try { localStorage.setItem(LS.q, String(S.qMode)); localStorage.setItem('sword.level', String(S.level)); localStorage.setItem(LS.ultra, S.ultra ? '1' : '0'); } catch (e) { }
 }
 
@@ -2154,11 +2177,23 @@ function watchQuality(dt) {
   if (S.qMode !== 0) return;
   const ms = S.fpsAvg;
   if (ms > 24) { S.slowAt += dt; S.fastAt = 0; } else if (ms < 15.5) { S.fastAt += dt; S.slowAt = 0; } else { S.slowAt = Math.max(0, S.slowAt - dt); }
-  // 동적 해상도(0.7~1.0) — 빠르게 반응: 22ms(≈45fps) 넘는 프레임이 0.4초 이어지면 내려요
+  // 📉 Auto-Scaler: 22ms(≈45fps) 넘는 프레임이 이어지면 렌더 스케일을 한 단계 내려요.
+  //    하한은 '번짐'과의 타협점 — 패드 0.85 · 폰 0.9 (그 아래로는 내리지 않아요).
   S.dyn = S.dyn || 1;
-  if (ms > 20 && S.dyn > 0.7) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 0.4) { S.dynAt = 0; S.dyn = Math.max(0.7, +(S.dyn - 0.1).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
-  else if (ms < 16.2 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 6) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.08).toFixed(2)); fitRenderSize(); } }
+  const dynFloor = S.pad ? 0.85 : 0.9;
+  if (ms > 22 && S.dyn > dynFloor) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 0.4) { S.dynAt = 0; S.dyn = Math.max(dynFloor, +(S.dyn - 0.08).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
+  else if (ms < 16.2 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 6) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.06).toFixed(2)); fitRenderSize(); } }
   else { S.dynAt = 0; S.dynUpAt = 0; }
+  // 🆘 아주 무거운 순간(28ms≈35fps 미만)에는 그림자(이미 꺼짐)·파티클·손 추론을 즉시 줄여요
+  if (ms > 28) {
+    S.padSlowN = (S.padSlowN || 0) + 1;
+    if (S.padSlowN % 30 === 0) {
+      S.particleCap = Math.max(60, Math.round(S.particleCap * 0.7));
+      S.inferEvery = Math.min(100, S.inferEvery + 6);
+      try { S.village?.setDetail?.(Math.min(4, S.level + 1)); } catch (e) { }
+      log(`무거움 ↓ 파티클 ${S.particleCap} · 손 ${S.inferEvery}ms`);
+    }
+  } else if (ms < 18) { S.padSlowN = 0; }
   if (S.slowAt > 1.4 && S.level < 4) { S.level++; S.slowAt = 0; applyQuality(); log(`자동 품질 ↓ 단계 ${S.level}`); }
   else if (S.fastAt > 7 && S.level > 0) { S.level--; S.fastAt = 0; applyQuality(); log(`자동 품질 ↑ 단계 ${S.level}`); }
 }
@@ -2407,6 +2442,7 @@ function bindMenu() {
     const m = b.dataset.mode;
     if (m === 'quality') { S.qMode = (S.qMode + 1) % 3; S.level = 0; applyQuality(true); toast(`화질 · ${Q_KR[S.qMode]}`, 1100); return; }
     if (m === 'ultra' || m === 'normal') { setUltra(m === 'ultra'); return; }
+    if (m === 'q0' || m === 'q1' || m === 'q2') { setQPref(Number(m[1])); return; }
     if (m === 'sound') { applySound(!S.soundOn); return; }
     if (m === 'fliphand') {
       S.flipHand = !S.flipHand;
@@ -2829,10 +2865,10 @@ function fitSky() {
 const WK = { clear: '맑음', sunset: '노을', rain: '비', fog: '안개', night: '밤' };
 const WEATHER = {
   clear: { zen: 0x2f79e6, hor: 0xb9e2ff, cloud: 0xfffaf0, mid: 0xf6e4ee, shade: 0x9fb4ea, hemi: [0xdcefff, 0x6d7f4e, 1.3], dir: [0xfff2dc, 0.5], fog: 0 },
-  sunset: { zen: 0x2a3f8a, hor: 0xffb27a, cloud: 0xffd8b0, mid: 0xffb090, shade: 0x8a6aa0, hemi: [0xffd7b0, 0x6b5a45, 1.15], dir: [0xffb070, 0.85], fog: 0.06 },
-  rain: { zen: 0x3a4a66, hor: 0x9fb0c2, cloud: 0xcfd8e0, mid: 0xb8c2cc, shade: 0x6f7a88, hemi: [0xb8c8d8, 0x4a5248, 1.0], dir: [0xdfe8f0, 0.35], fog: 0.36 },
-  fog: { zen: 0x8fa2b4, hor: 0xd8e2ea, cloud: 0xeef4f8, mid: 0xdbe4ea, shade: 0xa8b6c2, hemi: [0xe8f0f6, 0x6a7462, 1.1], dir: [0xffffff, 0.45], fog: 0.58 },
-  night: { zen: 0x070d26, hor: 0x28385c, cloud: 0x8a98b8, mid: 0x5a6888, shade: 0x2a3450, hemi: [0x6a86c0, 0x22282e, 0.6], dir: [0xb0c8ff, 0.22], fog: 0.12 },
+  sunset: { zen: 0x2a3f8a, hor: 0xffb27a, cloud: 0xffd8b0, mid: 0xffb090, shade: 0x8a6aa0, hemi: [0xffd7b0, 0x6b5a45, 1.15], dir: [0xffb070, 0.85], fog: 0.04 },
+  rain: { zen: 0x3a4a66, hor: 0x9fb0c2, cloud: 0xcfd8e0, mid: 0xb8c2cc, shade: 0x6f7a88, hemi: [0xb8c8d8, 0x4a5248, 1.0], dir: [0xdfe8f0, 0.35], fog: 0.2 },
+  fog: { zen: 0x8fa2b4, hor: 0xd8e2ea, cloud: 0xeef4f8, mid: 0xdbe4ea, shade: 0xa8b6c2, hemi: [0xe8f0f6, 0x6a7462, 1.1], dir: [0xffffff, 0.45], fog: 0.32 },
+  night: { zen: 0x070d26, hor: 0x28385c, cloud: 0x8a98b8, mid: 0x5a6888, shade: 0x2a3450, hemi: [0x6a86c0, 0x22282e, 0.6], dir: [0xb0c8ff, 0.22], fog: 0.08 },
 };
 function setWeather(k, quiet) {
   if (!WK[k]) k = 'clear';
@@ -2859,7 +2895,7 @@ function setWeather(k, quiet) {
   let mist = $('hm-mist');
   if (!mist) {
     mist = document.createElement('div'); mist.id = 'hm-mist';
-    mist.style.cssText = 'position:absolute;inset:0;pointer-events:none;transition:opacity .8s;background:radial-gradient(ellipse at 50% 55%, rgba(226,238,246,0) 30%, rgba(226,238,246,0.55) 100%)';
+    mist.style.cssText = 'position:absolute;inset:0;pointer-events:none;transition:opacity .8s;background:radial-gradient(ellipse at 50% 55%, rgba(226,238,246,0) 42%, rgba(226,238,246,0.34) 100%)';
     $('hm')?.appendChild(mist);
   }
   if (mist) mist.style.opacity = String(w.fog * (k === 'rain' ? 0.9 : 1));
@@ -3305,6 +3341,13 @@ function speak(text) {
     speechSynthesis.speak(u);
   } catch (e) { }
 }
+/** 구름펫이 화면 어디에 있는지 (리라 말풍선이 이 자리에 붙어요) */
+function petScreen() {
+  const p = S.pet;
+  if (!p || !p.g) return null;
+  if (!projectPoint(p.x, p.y + (p.anchor || 0.2), p.z)) return null;
+  return { x: S.proj.x, y: S.proj.y };
+}
 function paintPet(t) {
   const p = S.pet, el = $('hm-pet');
   if (!el || !p.g) return;
@@ -3552,7 +3595,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.2.1');
+      const { createVillage } = await import('./village.js?v=1.3.0');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
@@ -3636,6 +3679,7 @@ async function boot() {
       S.guide = createGuide({
         THREE: lab.THREE, lab, S, realms: S.realms, village: S.village,
         toast, combo, petSay: (txt, ms) => { try { petSay(txt, ms); } catch (e) { } },
+        petAt: () => { try { return petScreen(); } catch (e) { return null; } },
       });
     } catch (e) { console.warn('guide', e); }
     // ⚔️ v1.2.1 — 리믹스 4종의 얼굴(마법 탑·선돌·유리 온실·태양 유적·심연 성문)
@@ -3665,9 +3709,25 @@ async function boot() {
       });
       S.home.bind();
     } catch (e) { console.warn('home', e); }
+    // 🏡 v1.3.0 — 첫 여행은 '내 마을' 광장에서 시작해요 (저장된 자리가 없을 때만)
+    try {
+      const c = S.village?.centre;
+      if (c && S.realms && S.realms.stats.x == null) {
+        const st = lab.world?.start || { x: 0, z: 36 };
+        const dx = st.x - c.x, dz = st.z - c.z, d = Math.hypot(dx, dz) || 1;
+        const px = c.x + (dx / d) * 7.5, pz = c.z + (dz / d) * 7.5;
+        setTimeout(() => { try { lab.teleport?.(px, pz, c.x, c.z); } catch (e) { } }, 1200);
+      }
+    } catch (e) { }
     // 지형·물 삼각형을 4~6배 가볍게 (위치는 그대로 — 파내기·높이 그대로)
     try { S.perf = S.arena?.lighten?.() || null; if (S.perf) log(`지형 ${S.perf.trisBefore} → ${S.perf.trisAfter}`); } catch (e) { }
     const oldStory = $('hm-story'); if (oldStory) oldStory.style.display = 'none';   // 새 📜 목표 칩으로 대체
+    $('hm-raid-btn')?.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (S.home?.on) { toast('⚠️ 이미 방어전 중이에요', 1400); return; }
+      const ok = S.home?.startRaid?.(false);
+      if (!ok) toast('🏡 마을에 가까이 가면 방어전을 시작할 수 있어요', 2000);
+    });
     $('hm-book-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBook(); });
     $('hm-bag-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBag(); });
     $('hm-map-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openMap(); });
@@ -3733,8 +3793,9 @@ async function boot() {
   layoutHud();
   addEventListener('resize', () => { layoutHud(); fitSky(); setTimeout(() => fitRenderSize(), 60); });
   const fb = $('hm-btn-flip'); if (fb) { fb.classList.toggle('on', S.flipHand); const fl = $('hm-flip-label'); if (fl) fl.textContent = S.flipHand ? '좌우 반전 켬' : '손 좌우 반전'; }
-  $('hm-btn-ultra')?.classList.toggle('on', S.ultra);
-  $('hm-btn-normal')?.classList.toggle('on', !S.ultra);
+  $('hm-btn-ultra')?.classList.toggle('on', S.qPref === 1);
+  $('hm-btn-normal')?.classList.toggle('on', S.qPref === 0);
+  $('hm-btn-sharp')?.classList.toggle('on', S.qPref === 2);
   try { applySound(S.soundOn, true); } catch (e) { }
   let w0 = 'clear';
   try { w0 = localStorage.getItem('sword.weather') || 'clear'; } catch (e) { }
@@ -3944,7 +4005,7 @@ function api() {
     models: () => ({ ready: S.bestiary?.ready || [] }),
     // ⚔️ v1.2.1 검사용
     guideState: () => S.guide?.state || null,
-    guideCard: () => ({ on: !!document.getElementById('hm-gcard')?.classList.contains('on'), text: document.getElementById('hm-gtext')?.textContent || '', who: document.getElementById('hm-gwho')?.textContent || '' }),
+    guideCard: () => ({ on: !!document.getElementById('hm-gbub')?.classList.contains('on'), text: document.getElementById('hm-gtext')?.textContent || '', who: document.getElementById('hm-gwho')?.textContent || '' }),
     guidePanel: (on) => { try { if (on === false) S.guide?.openPanel(false); else S.guide?.openPanel(true); } catch (e) { } return !!document.getElementById('hm-gpanel')?.classList.contains('on'); },
     guideStart: () => { try { S.guide?.start(); return true; } catch (e) { return false; } },
     remix: () => (S.remix ? { built: !!S.remix.built, groups: S.remix.groups.length } : null),

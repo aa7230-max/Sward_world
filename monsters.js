@@ -57,7 +57,7 @@ export function createBestiary({ THREE, scene, log }) {
           vertexColors: !!m.vertexColors,
         });
         if (m.emissive && shadow) lm.emissive = new THREE.Color(0x1b0f2e);
-        if (m.map) { lm.map.colorSpace = THREE.SRGBColorSpace; lm.map.anisotropy = 1; }
+        if (m.map) { lm.map.colorSpace = THREE.SRGBColorSpace; lm.map.anisotropy = 4; lm.map.minFilter = THREE.LinearMipmapLinearFilter; lm.map.magFilter = THREE.LinearFilter; }
         return lm;
       });
       o.material = Array.isArray(o.material) ? out : out[0];
@@ -131,6 +131,7 @@ export function createBestiary({ THREE, scene, log }) {
     if (!a) return null;
     a.active = true;
     a.holder.visible = true;
+    a.holder.scale.setScalar(1);          // 소환 등장 때 줄였던 배율을 원래대로
     // 절대 배율로 다시 맞춰요(누적 곱하지 않음)
     const want = (opt.h || a.baseH) * (opt.scale || 1);
     const k = (a.baseK || 1) * (want / (a.baseH || 1));
