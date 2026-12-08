@@ -15,18 +15,18 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.3.0';
-import { createCloudPet } from './petcloud.js?v=1.3.0';
-import { mountPvp } from './pvp.js?v=1.3.0';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.0';
-import { createRealms } from './realms.js?v=1.3.0';
-import { mountAdventureUI } from './adventure-ui.js?v=1.3.0';
-import { createArena } from './arena.js?v=1.3.0';
-import { createBestiary } from './monsters.js?v=1.3.0';
-import { createV120 } from './v120.js?v=1.3.0';
-import { createHome } from './home.js?v=1.3.0';
-import { createGuide } from './guide.js?v=1.3.0';
-import { createRemix } from './remix.js?v=1.3.0';
+import { createCharacters } from './characters.js?v=1.3.1';
+import { createCloudPet } from './petcloud.js?v=1.3.1';
+import { mountPvp } from './pvp.js?v=1.3.1';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.1';
+import { createRealms } from './realms.js?v=1.3.1';
+import { mountAdventureUI } from './adventure-ui.js?v=1.3.1';
+import { createArena } from './arena.js?v=1.3.1';
+import { createBestiary } from './monsters.js?v=1.3.1';
+import { createV120 } from './v120.js?v=1.3.1';
+import { createHome } from './home.js?v=1.3.1';
+import { createGuide } from './guide.js?v=1.3.1';
+import { createRemix } from './remix.js?v=1.3.1';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -367,6 +367,8 @@ function layoutHud() {
   const bossOn = boss && boss.classList.contains('on');
   if (bossOn) { const r = boss.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, Math.round(r.bottom + 8)); }
   hands.style.top = `${top}px`;
+  // 토스트·안내도 손 카드 아래를 따라가요 (카메라 프리뷰가 켜지면 같이 내려감)
+  $('hm')?.style.setProperty('--hands-top', `${top}px`);
 }
 
 /* ───────────────────────── 스킬 칸 저장 ───────────────────────── */
@@ -1616,7 +1618,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.3.0', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.3.1', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -2430,11 +2432,19 @@ function bindActions() {
 
 function bindMenu() {
   const btn = $('hm-menu-btn'), menu = $('hm-menu');
+  // v1.3.1 — 서랍이 열린 동안 #hm.menu 로 뒤 HUD(행동 버튼·패드·배너·펫 말풍선)를 숨겨 겹치지 않게 해요
+  const syncMenuHud = () => $('hm')?.classList.toggle('menu', !!menu?.classList.contains('on'));
+  if (menu && !menu.dataset.hudSync) {
+    menu.dataset.hudSync = '1';
+    new MutationObserver(syncMenuHud).observe(menu, { attributes: true, attributeFilter: ['class'] });
+  }
   btn?.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     S.menu = !S.menu;
     menu?.classList.toggle('on', S.menu);
     btn.classList.toggle('on', S.menu);
+    if (S.menu) { try { menu.scrollTop = 0; } catch (e) { } }
+    syncMenuHud();
   });
   menu?.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -3595,7 +3605,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.3.0');
+      const { createVillage } = await import('./village.js?v=1.3.1');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),

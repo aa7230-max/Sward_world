@@ -933,6 +933,55 @@
         font-size: 12px; color: #2a1020; background: linear-gradient(180deg, #ffb0a0, #ff8a7a); box-shadow: 0 8px 22px rgba(255, 90, 90, 0.25); }
       #hm-home .close { all: unset; display: block; width: 100%; text-align: center; margin-top: 8px; padding: 8px 0; border-radius: 10px; cursor: pointer;
         font-size: 11.5px; color: #d8cde8; background: rgba(255, 255, 255, 0.07); }
+
+      /* ═══════════════ v1.3.1 — 설정 서랍이 HUD 와 겹치지 않게 ═══════════════ */
+      /* ① 뒤의 3D·장 배너 글자가 비쳐 이중으로 보이지 않게 충분히 불투명하게 */
+      #hm-menu {
+        background: linear-gradient(180deg, rgba(12, 17, 32, 0.985), rgba(9, 7, 20, 0.985));
+        /* ② 우하단 행동 버튼(54px + 여백) 위까지만 내려오고, 넘치는 부분은 서랍 안에서만 스크롤해요 */
+        max-height: calc(100vh - (var(--safe-t) + 46px) - (var(--safe) + 94px));
+        overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin; scrollbar-color: rgba(241, 217, 164, 0.38) transparent;
+      }
+      @media (max-height: 620px) {
+        #hm-menu { max-height: calc(100vh - (var(--safe-t) + 46px) - (var(--safe) + 86px)); }
+      }
+      #hm-menu::-webkit-scrollbar { width: 4px; }
+      #hm-menu::-webkit-scrollbar-thumb { background: rgba(241, 217, 164, 0.36); border-radius: 4px; }
+      #hm-menu::-webkit-scrollbar-track { background: transparent; }
+
+      /* ②-1 카메라 프리뷰가 켜지면 손 카드·토스트를 그 아래로 내려 겹치지 않게 (JS 없이도 자리 유지) */
+      #hm.cam { --hands-top: calc(var(--safe-t) + 164px); }
+      @media (max-width: 400px) { #hm.cam { --hands-top: calc(var(--safe-t) + 156px); } }
+      #hm.cam #hm-hands { top: var(--hands-top); }
+
+      /* ④ 폰 폭에서는 위쪽 '내 마을' 바가 Lv·목표 칩 위로 걸치지 않게 오른쪽에 붙이고 살을 줄여요 */
+      @media (max-width: 520px) {
+        #hm-top { left: auto; right: calc(var(--safe-r) + 46px); transform: none; }
+        #hm-guard { padding: 0 10px 0 8px; gap: 8px; }
+        #hm-guard .crest, #hm-guard .kills { display: none; }
+        #hm-guard .col { min-width: 84px; }
+        #hm-guard .cap { gap: 5px; letter-spacing: 0.1em; }
+      }
+
+      /* ③ 서랍이 열린 동안에는 뒤 HUD 를 완전히 숨겨요 — 행동 버튼·가상 패드·장 배너·펫 말풍선 */
+      #hm.menu #hm-actions,
+      #hm.menu #hm-joy-ghost,
+      #hm.menu #hm-joy,
+      #hm.menu #hm-touch,
+      #hm.menu #hm-story,
+      #hm.menu #hm-pet,
+      #hm.menu #hm-gbub,
+      #hm.menu #hm-npc,
+      #hm.menu #hm-npc-act,
+      #hm.menu #hm-pick,
+      #hm.menu #hm-guide,
+      #hm.menu #hm-combo,
+      #hm.menu #hm-debug,
+      #hm.menu #hm-memory-btn {
+        opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;
+        transition: opacity 0.16s ease, visibility 0.16s;
+      }
     </style>
   </head>
   <body>
@@ -1019,8 +1068,9 @@
         </div>
         <div class="row">
           <button data-mode="view"><span>🎥</span><small>시점</small></button>
-        <div class="row">
           <button data-mode="cam"><span>📷</span><small>카메라</small></button>
+        </div>
+        <div class="row">
           <button data-mode="full"><span>⛶</span><small>전체화면</small></button>
           <button data-mode="fliphand" id="hm-btn-flip"><span>🖐️</span><small id="hm-flip-label">손 좌우 반전</small></button>
         </div>
@@ -1057,7 +1107,7 @@
           <button data-mode="install"><span>📲</span><small id="hm-install-label">홈 화면에 추가</small></button>
           <button class="wide" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.3.0</b> · <span id="hm-upd-label">자동 확인</span></div>
+        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.3.1</b> · <span id="hm-upd-label">자동 확인</span></div>
         <div id="hm-upd" hidden></div>
         <div class="row" id="hm-upd-apply" hidden>
           <button class="wide go" data-mode="update-apply"><span>⬇</span><small>지금 새 판으로</small></button>
@@ -1266,7 +1316,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.3.0';
+        const CLIENT_VERSION = '1.3.1';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1363,7 +1413,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.3.0"></script>
-    <script type="module" src="assets/main.js?v=1.3.0"></script>
+    <script type="module" src="hands.js?v=1.3.1"></script>
+    <script type="module" src="assets/main.js?v=1.3.1"></script>
   </body>
 </html>
