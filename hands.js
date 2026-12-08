@@ -15,18 +15,18 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.3.1';
-import { createCloudPet } from './petcloud.js?v=1.3.1';
-import { mountPvp } from './pvp.js?v=1.3.1';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.1';
-import { createRealms } from './realms.js?v=1.3.1';
-import { mountAdventureUI } from './adventure-ui.js?v=1.3.1';
-import { createArena } from './arena.js?v=1.3.1';
-import { createBestiary } from './monsters.js?v=1.3.1';
-import { createV120 } from './v120.js?v=1.3.1';
-import { createHome } from './home.js?v=1.3.1';
-import { createGuide } from './guide.js?v=1.3.1';
-import { createRemix } from './remix.js?v=1.3.1';
+import { createCharacters } from './characters.js?v=1.3.2';
+import { createCloudPet } from './petcloud.js?v=1.3.2';
+import { mountPvp } from './pvp.js?v=1.3.2';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.2';
+import { createRealms } from './realms.js?v=1.3.2';
+import { mountAdventureUI } from './adventure-ui.js?v=1.3.2';
+import { createArena } from './arena.js?v=1.3.2';
+import { createBestiary } from './monsters.js?v=1.3.2';
+import { createV120 } from './v120.js?v=1.3.2';
+import { createHome } from './home.js?v=1.3.2';
+import { createGuide } from './guide.js?v=1.3.2';
+import { createRemix } from './remix.js?v=1.3.2';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -63,6 +63,20 @@ const IDX = Object.fromEntries(SPELLS.map((s, i) => [s.key, i]));
 const CHAR_KR = { grum: '☁️ 구름', water: '💧 워터', wizard: '🧙 마법사' };
 const Q_KR = ['자동', '부드럽게', '선명하게'];
 const LS = { slots: 'sword.slots', char: 'sword.char', q: 'sword.q', hint: 'sword.hint', cal: 'sword.cal', lock: 'sword.lockon', pet: 'sword.petvoice', up: 'sword.up', best: 'sword.best', ultra: 'sword.ultra', qpref: 'sword.qpref', flip: 'sword.fliphand', sound: 'sword.sound' };
+
+/* ⚡ v1.3.2 — 엔진(main.js)이 첫 화면을 만들기 **전에** 화질 등급을 알려 줘요.
+   손(jhands.js)이 main.js보다 먼저 실행되니, 여기서 정해 두면 3D 렌더 타깃을 처음부터 가볍게 만들 수 있어요.
+   · 폰·태블릿(터치 기기)은 MSAA 4× → 2× (초경량은 0). 412×892 화면에서 컬러·깊이 버퍼를 4배로 잡고
+     매 프레임 resolve 하던 것이 폰 GPU에서 가장 비싼 부분 중 하나였어요. 글자·UI는 HTML(DOM)이라 영향이 없어요.
+   · '✨ 선명'을 고른 사람은 예전처럼 4×를 써요. (저장된 값이 없으면 폰은 2×) */
+(() => {
+  let qp = 0;
+  try { qp = clamp((localStorage.getItem(LS.qpref) | 0), 0, 2); } catch (e) { }
+  const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  const mobile = touch || /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || '');
+  const msaa = mobile ? (qp === 2 ? 4 : qp === 1 ? 0 : 2) : 4;
+  try { window.__SWQ = { msaa, mobile, qp }; } catch (e) { }
+})();
 
 /* 스킬마다 다른 쿨타임 — 도서(skills.js)에 적힌 값을 쓰고, 없으면 기본값 */
 const CD_OF = Object.fromEntries(SPELLS.map((s) => [s.key, s.cd]));
@@ -382,7 +396,9 @@ function loadPrefs() {
   // 📱 패드(태블릿) 감지 — 폰보다 픽셀이 훨씬 많아 Fill-rate에 먼저 걸려요.
   //    (Z 폴드 안쪽 화면처럼 애매한 크기는 폰으로 둡니다: 장축 900 미만)
   try { S.pad = Math.max(innerWidth || 0, innerHeight || 0) >= 900 && Math.min(innerWidth || 0, innerHeight || 0) >= 600; } catch (e) { S.pad = false; }
-  try { window.__swordPadSpec = S.pad; } catch (e) { }
+  // v1.3.2 — '⚡ 초경량'은 지형·마물 수까지 한 단계 가볍게(지형 3칸마다 · 마물 3 · 그림자 마물 4).
+  //   지형은 처음 만들 때 한 번만 정해지니, 모드를 바꾸면 다음에 열 때 반영돼요.
+  try { window.__swordPadSpec = S.pad || (Number(localStorage.getItem(LS.qpref)) === 1); } catch (e) { try { window.__swordPadSpec = S.pad; } catch (e2) { } }
   // ⚡ 초경량 / ⚖️ 균형 / ✨ 선명 — 저장된 값이 없으면 패드는 '균형', 폰은 '균형'으로 시작해요
   try {
     const qp = Number(localStorage.getItem(LS.qpref));
@@ -1618,7 +1634,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.3.1', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.3.2', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -1948,8 +1964,10 @@ function paintTarget() {
   el.style.transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0)`;
   const nm = $('hm-target-nm'), dd = $('hm-target-d'), hp = $('hm-target-hp');
   if (nm && nm.textContent !== a.nm) nm.textContent = a.nm;
-  if (dd) dd.textContent = `${a.d.toFixed(0)}m`;
-  if (hp) hp.style.transform = `scaleX(${clamp(a.hp / Math.max(0.01, a.max), 0, 1)})`;
+  const dtxt = `${a.d.toFixed(0)}m`;
+  if (dd && dd.textContent !== dtxt) dd.textContent = dtxt;
+  const k = clamp(a.hp / Math.max(0.01, a.max), 0, 1).toFixed(2);
+  if (hp && S.targetK !== k) { S.targetK = k; hp.style.transform = `scaleX(${k})`; }
 }
 
 /** 차징 중 락온 대상으로 조준 도움 (너무 멀리 있으면 방해하지 않아요) */
@@ -2080,6 +2098,27 @@ function setFly(on) {
   buzz(on ? 24 : 10);
 }
 
+/* ───────────────────────── v1.3.2 · 60fps 고정 (고주사율 폰) ─────────────────────────
+   요즘 폰(Z 폴드·갤럭시 S)은 화면이 90~120Hz예요. rAF도 그만큼 오는데, 게임이 120fps로 돌면
+   GPU·발열을 두 배로 쓰고 프레임이 고르지 못해 오히려 '버벅'으로 느껴져요.
+   그래서 **실제로 100fps 넘게 나오는 기기에서만** 그리기를 60fps로 고정해요(그림은 두 번에 한 번).
+   60Hz 폰은 아무 영향 없고, 선명도·연출도 그대로예요. */
+const CAP = { hz: 0, last: 0 };
+function installFrameCap() {
+  const lab = S.lab, post = lab?.post;
+  if (!post || post.__swordCap || typeof post.render !== 'function') return;
+  const raw = post.render.bind(post);
+  post.render = function (scene, cam, extra, dir) {
+    if (CAP.hz) {
+      const t = now();
+      if (t - CAP.last < 1000 / CAP.hz - 1.5) return;     // 이번 갱신은 건너뛰고 지난 그림을 그대로 보여 줘요
+      CAP.last = t;
+    }
+    return raw(scene, cam, extra, dir);
+  };
+  try { post.__swordCap = true; } catch (e) { }
+}
+
 /* ───────────────────────── 품질 (FPS 자동) ───────────────────────── */
 /** 화면 드로잉 버퍼 — 선명도(DPR ≥ 1.0)를 지키고, 대신 **픽셀 상한**으로 패드 Fill-rate를 줄여요.
     · 폰: DPR 1.0~1.25 (장축 1600~1800px 상한)
@@ -2095,14 +2134,17 @@ function fitRenderSize(log) {
     const ch = Math.max(1, c.clientHeight || innerHeight || 1);
     const long = Math.max(cw, ch);
     const pad = !!S.pad, qp = S.qPref | 0;
-    // 화질 모드별 상한 (장축 CSS px)
-    const capLong = qp === 1 ? (pad ? 1400 : 1400) : qp === 2 ? 1920 : (pad ? 1280 : 1800);
-    const topDpr = qp === 2 ? 1.25 : (pad ? 1.0 : (qp === 1 ? 1.0 : 1.25));   // 패드는 기본 1.0 — 번짐 없이 1:1
-    const minDpr = qp === 1 ? (pad ? 0.94 : 1.0) : 1.0;      // 초경량에서만 0.94까지 (그 아래로는 안 내려요)
+    // 화질 모드별 상한 (장축 CSS px) — v1.3.2에서 폰 기본을 한 단계 가볍게 잡았어요.
+    //   폰 균형 1.15(≈1,025×1,026 장축 892 → 15% 적은 픽셀) · 패드 균형 1.0 · 초경량 0.85 · 선명 1.25
+    //   픽셀 셰이더(후처리)가 화면 픽셀 수에 그대로 비례해서, 여기서 줄인 만큼 폰 GPU가 바로 가벼워져요.
+    const desk = !(window.__SWQ && window.__SWQ.mobile);   // 데스크톱은 예전 그대로(선명하게)
+    const capLong = qp === 1 ? (pad ? 1400 : 1100) : qp === 2 ? 1920 : (pad ? 1280 : (desk ? 1800 : 1600));
+    const topDpr = qp === 2 ? 1.25 : (pad ? 1.0 : (qp === 1 ? 0.85 : (desk ? 1.25 : 1.15)));
+    const minDpr = qp === 1 ? (pad ? 0.9 : 0.8) : (pad ? 1.0 : 1.0);   // 초경량에서만 1.0 아래로
     const top = Math.min(topDpr, capLong / long);
     let pr = Math.max(minDpr, Math.min(devicePixelRatio || 1, top));
     if (S.qMode === 0) pr = Math.max(minDpr, pr * [1, 0.97, 0.94, 0.92, 0.9][clamp(S.level, 0, 4)]);
-    pr *= clamp(S.dyn || 1, pad ? 0.85 : 0.9, 1);            // 동적 해상도 하한: 패드 0.85 · 폰 0.9
+    pr *= clamp(S.dyn || 1, pad ? 0.85 : (qp === 1 ? 0.85 : 0.88), 1);   // 동적 해상도 하한
     pr = Math.max(minDpr, Math.min(pr, top));
     if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
     r.setSize(cw, ch, false);
@@ -2151,7 +2193,7 @@ function applyQuality(force) {
   const pcap = qp === 2 ? [520, 470, 430, 390, 350] : qp === 1 ? [140, 130, 120, 110, 100] : [320, 290, 260, 230, 200];
   S.particleCap = pad ? Math.round(pcap[lv] * 0.6) : pcap[lv];
   // 손 추론 간격: 화면 그리기(60fps)와 분리 — 패드는 12~15fps(66~82ms)로 보수적으로
-  S.inferEvery = (pad || qp === 1) ? [66, 70, 74, 78, 82][lv] : [50, 54, 58, 62, 66][lv];
+  S.inferEvery = (pad || qp === 1) ? [70, 74, 78, 82, 86][lv] : [60, 64, 68, 72, 76][lv];
   // 가시거리 — 먼 마을은 어차피 컬링하니 안개 끝만 줄여요
   const far = pad ? [2000, 1850, 1700, 1550, 1400][lv] : (qp === 2 ? [4400, 4000, 3600, 3200, 2800] : [3600, 3200, 2900, 2600, 2300])[lv];
   if (S.lab?.camera && S.lab.camera.far !== far) { S.lab.camera.far = far; S.lab.camera.updateProjectionMatrix(); }
@@ -2164,7 +2206,7 @@ function applyQuality(force) {
   if (btn) btn.textContent = Q_KR[S.qMode];
   const ub = $('hm-btn-ultra'), nb = $('hm-btn-normal'), sb = $('hm-btn-sharp');
   ub?.classList.toggle('on', S.qPref === 1); nb?.classList.toggle('on', S.qPref === 0); sb?.classList.toggle('on', S.qPref === 2);
-  if (force) log(`화질 · ${['⚖️균형', '⚡초경량', '✨선명'][S.qPref]} (DPR ${S.dpr.toFixed(2)}, 단계 ${S.level}${S.pad ? ' · 패드' : ''})`);
+  if (force) log(`화질 · ${['⚖️균형', '⚡초경량', '✨선명'][S.qPref]} (DPR ${S.dpr.toFixed(2)}, MSAA ${(window.__SWQ && window.__SWQ.msaa != null ? window.__SWQ.msaa : 4)}×, 단계 ${S.level}${S.pad ? ' · 패드' : ''})`);
   try { localStorage.setItem(LS.q, String(S.qMode)); localStorage.setItem('sword.level', String(S.level)); localStorage.setItem(LS.ultra, S.ultra ? '1' : '0'); } catch (e) { }
 }
 
@@ -2173,7 +2215,11 @@ function watchQuality(dt) {
   S.frameMs += ((dt * 1000) - S.frameMs) * 0.08;
   S.fpsAvg = lerp(S.fpsAvg, dt * 1000, 0.05);
   const t = now();
-  if (t - S.fpsAt > 1000) { S.fps = Math.round((S.fpsN * 1000) / (t - S.fpsAt)); S.fpsN = 0; S.fpsAt = t; }
+  if (t - S.fpsAt > 1000) {
+    S.fps = Math.round((S.fpsN * 1000) / (t - S.fpsAt)); S.fpsN = 0; S.fpsAt = t;
+    // v1.3.2 — 100fps 넘게 나오는 고주사율 기기만 60fps로 고정(프레임 고르게·발열 절반)
+    if (!CAP.hz && S.fps >= 100 && !S.pad) { CAP.hz = 60; CAP.last = 0; log(`60fps 고정 · 화면 ${S.fps}Hz`); }
+  }
   // 다른 코드가 다시 켜 두면(원본이 시작할 때 그림자를 켜요) 즉시 끄기
   if (S.lab?.renderer?.shadowMap?.enabled) killShadows(S.lab.renderer);
   if (S.qMode !== 0) return;
@@ -2182,7 +2228,7 @@ function watchQuality(dt) {
   // 📉 Auto-Scaler: 22ms(≈45fps) 넘는 프레임이 이어지면 렌더 스케일을 한 단계 내려요.
   //    하한은 '번짐'과의 타협점 — 패드 0.85 · 폰 0.9 (그 아래로는 내리지 않아요).
   S.dyn = S.dyn || 1;
-  const dynFloor = S.pad ? 0.85 : 0.9;
+  const dynFloor = S.pad ? 0.85 : (S.qPref === 1 ? 0.85 : 0.88);
   if (ms > 22 && S.dyn > dynFloor) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 0.4) { S.dynAt = 0; S.dyn = Math.max(dynFloor, +(S.dyn - 0.08).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
   else if (ms < 16.2 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 6) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.06).toFixed(2)); fitRenderSize(); } }
   else { S.dynAt = 0; S.dynUpAt = 0; }
@@ -2266,7 +2312,7 @@ function frame() {
     watchMagic(dt);
     updateLock(t);
     watchParry(t);
-    paintAim();
+    if (t - (S.aimAt || 0) >= 33) { S.aimAt = t; paintAim(); }   // v1.3.2 — 조준 HUD는 30fps면 충분(매 프레임 DOM 쓰기 제거)
     if (S.cal.scanning) { paintScan(); if (t >= S.cal.endAt) finishScan(false); }
     if (S.pet.g) { updatePet(dt); paintPet(t); petThink(t); }
     const vdt = (() => { try { return S.v120 ? S.v120.dtScale(dt) : dt; } catch (e) { return dt; } })();
@@ -3451,9 +3497,12 @@ function paintStory() {
   const v = S.village; if (!v) return;
   const st = v.story; if (!st) return;
   const ch = $('hm-ch'), goal = $('hm-goal'), fill = $('hm-goal-fill');
-  if (ch) ch.textContent = `${st.ch}${st.cycle ? ` · ${st.cycle + 1}바퀴` : ''} · 🔷 ${st.seals}/3`;
-  if (goal) goal.textContent = `${st.goal} · ${st.got}/${st.need}`;
-  if (fill) fill.style.width = `${clamp(st.got / Math.max(1, st.need), 0, 1) * 100}%`;
+  const chTx = `${st.ch}${st.cycle ? ` · ${st.cycle + 1}바퀴` : ''} · 🔷 ${st.seals}/3`;
+  if (ch && ch.textContent !== chTx) ch.textContent = chTx;
+  const goTx = `${st.goal} · ${st.got}/${st.need}`;
+  if (goal && goal.textContent !== goTx) goal.textContent = goTx;
+  const gk = clamp(st.got / Math.max(1, st.need), 0, 1).toFixed(3);
+  if (fill && S.goalK !== gk) { S.goalK = gk; fill.style.width = `${+gk * 100}%`; }
   const b = v.boss, box = $('hm-boss');
   if (box) {
     const wasOn = box.classList.contains('on');
@@ -3571,6 +3620,7 @@ async function boot() {
   } catch (e) { }
   hookSky();
   hookPause();
+  try { installFrameCap(); } catch (e) { }   // v1.3.2 · 고주사율 폰 60fps 고정
 
   // 입력 한 겹
   const input = lab.input;
@@ -3605,7 +3655,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.3.1');
+      const { createVillage } = await import('./village.js?v=1.3.2');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
