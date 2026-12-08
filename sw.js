@@ -2,7 +2,7 @@
    코드(HTML·JS)는 네트워크 우선 → 배포하면 다음에 열 때 바로 새 판을 받아요(오프라인이면 캐시).
    그림·소리 같은 무거운 정적 파일은 캐시 우선 → 두 번째부터 빠르게 떠요.
    VRM 모델(20MB)은 일부러 캐시하지 않아요 — 폰 저장 공간을 조용히 먹지 않게. */
-const CACHE = 'sword-world-v10';
+const CACHE = 'sword-world-v11';
 const SHELL = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const SHELL = [
   './guide.js',
   './remix.js',
   './home.js',
+  './modes.js',
   './handworker.js',
   './pvp.js',
   './version.json',
@@ -71,6 +72,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // CDN(MediaPipe 등)은 손대지 않아요
   if (/\.vrm$/i.test(url.pathname)) return;                  // VRM은 네트워크/브라우저 캐시에 맡겨요
+  // 🎮 v1.4.0 — 리믹스 아케이드(원본 게임 빌드)는 각자 자기 자산을 브라우저 캐시로 다뤄요.
+  //   우리 캐시(수십 MB)에 섞이지 않게 손대지 않아요.
+  if (/\/arcade\//i.test(url.pathname)) return;
 
   if (req.mode === 'navigate' || NET_FIRST.test(url.pathname)) {
     e.respondWith(

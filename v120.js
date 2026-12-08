@@ -165,7 +165,9 @@ export function createV120({ THREE, lab, S, village, realms, arena, bestiary, ad
       flash(1); shakeCanvas(1.7); buzz([40, 60, 40, 70, 90]);
       float(`⚡ -${Math.round(dmg)}!`, H.cx, H.cy + 1.5, H.cz, 'big', 1.3);
       combo('🕳️ 대폭발!', `${Math.round(dmg)} 피해 · 넉백`, 1500);
-      V.hole = null;
+      // v1.4.0 — 블랙홀 메쉬·지오메트리를 버리지 않고 다음 시전에 그대로 다시 써요.
+      //   (예전엔 시전마다 makeHole()로 3개 메쉬+지오메트리를 새로 만들었고, 그게 쌓여 렉·메모리 낭비가 됐어요.)
+      H.g.visible = false;
     }
   }
 

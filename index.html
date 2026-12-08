@@ -279,6 +279,11 @@
       #hm-target .br { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 140, 150, 0.9), 0 0 14px rgba(255, 90, 100, 0.45); }
       #hm-target .br::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 1px dashed rgba(255, 200, 205, 0.75); animation: spin 5s linear infinite reverse; }
       #hm-target.boss .br { box-shadow: inset 0 0 0 2px rgba(255, 214, 140, 0.95), 0 0 20px rgba(255, 150, 110, 0.55); }
+      /* v1.4.0 — 톡으로 겨눈 적(자동 조준)은 청록으로 한 번 더 감싸요 */
+      #hm-target.lock .br { box-shadow: inset 0 0 0 2px rgba(159, 228, 255, 0.95), 0 0 22px rgba(120, 210, 255, 0.6); }
+      #hm-target.lock .br::after { border-color: rgba(200, 244, 255, 0.85); animation-duration: 2.2s; }
+      #hm-target.lock::before { content: '🎯 자동 조준'; position: absolute; left: 50%; top: -14px; transform: translateX(-50%);
+        font-size: 9px; letter-spacing: 0.04em; color: #d8f4ff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); white-space: nowrap; }
       #hm-target .hp { position: absolute; left: -10px; right: -10px; bottom: -5px; height: 3px; border-radius: 2px; background: rgba(20, 10, 30, 0.6); overflow: hidden; }
       #hm-target .hp i { display: block; height: 100%; width: 100%; border-radius: 2px; transform-origin: 0 50%; background: linear-gradient(90deg, #ff8ba0, #ffd0a0); }
       #hm-target .lbl { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 4px; white-space: nowrap; text-align: center; }
@@ -414,7 +419,9 @@
       #hm-menu button.quit { color: #ffd7d7; box-shadow: inset 0 0 0 1px rgba(255, 150, 150, 0.35); }
 
       /* ── 왼쪽 아래: 플로팅 조이스틱 ── */
-      #hm-touch { position: absolute; left: 0; bottom: 0; width: 46%; height: 52%; pointer-events: auto; touch-action: none; }
+      /* v1.4.0 — 화면 아래 절반은 '어디를 눌러도' 이동이에요(왼쪽·오른쪽 상관없이 그 자리에 방향키가 잡혀요).
+         우하단 대시·달리기·점프·앉기·날기 버튼은 이 위에 있어서, 버튼을 직접 누르면 그 버튼이 먼저예요. */
+      #hm-touch { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 50%; pointer-events: auto; touch-action: none; }
       #hm-joy-ghost { position: absolute; left: calc(var(--safe-l) + 26px); bottom: calc(var(--safe) + 26px); width: 116px; height: 116px; border-radius: 50%;
         display: grid; place-items: center; color: rgba(255, 238, 200, 0.55); font-size: 10px; letter-spacing: 0.3em;
         box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.20); border: 1px dashed rgba(241, 217, 164, 0.14);
@@ -896,6 +903,73 @@
       #hm-side #hm-face-btn.on { box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.95), 0 0 16px rgba(120, 210, 255, 0.55); background: linear-gradient(180deg, rgba(30, 52, 78, 0.95), rgba(12, 20, 34, 0.9)); }
       #hm-side #hm-face-btn.on::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: #6cf08a; box-shadow: 0 0 6px #6cf08a; }
 
+      /* ═══════════ v1.4.0 · 모드 허브 / 아케이드 / 결투장 바 ═══════════ */
+      #hm-mode-btn.mode.arena { box-shadow: inset 0 0 0 1px rgba(255, 170, 150, 0.85), 0 0 14px rgba(255, 120, 100, 0.5); }
+      #hm-mode-btn.mode.arcade { box-shadow: inset 0 0 0 1px rgba(180, 160, 255, 0.85), 0 0 14px rgba(150, 120, 255, 0.45); }
+
+      #hm-modes { position: fixed; inset: 0; z-index: 46; display: none; place-items: center; padding: 14px;
+        background: radial-gradient(ellipse at center, rgba(12, 8, 26, 0.72), rgba(6, 4, 14, 0.92)); }
+      #hm-modes.on { display: grid; animation: fade 0.18s ease both; }
+      #hm-modes .box { width: min(560px, 96vw); max-height: 90vh; overflow-y: auto; padding: 13px 13px 10px; border-radius: 20px;
+        background: linear-gradient(180deg, rgba(30, 22, 52, 0.98), rgba(14, 10, 28, 0.98));
+        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.32), 0 24px 70px rgba(0, 0, 0, 0.62);
+        animation: rise 0.24s cubic-bezier(0.2, 0.9, 0.2, 1.15) both; }
+      #hm-modes header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+      #hm-modes header b { font-size: 13.5px; letter-spacing: 0.04em; color: #ffeec6; }
+      #hm-modes header .x { all: unset; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; cursor: pointer;
+        color: #efdcc0; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.22); font-size: 12px; }
+      #hm-modes .lead { margin: 2px 2px 10px; font-size: 10.5px; line-height: 1.5; color: rgba(246, 234, 208, 0.66); }
+      #hm-modes .cards { display: flex; flex-direction: column; gap: 7px; }
+      #hm-modes .mcard { all: unset; position: relative; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 15px; cursor: pointer;
+        background: linear-gradient(180deg, rgba(48, 36, 78, 0.7), rgba(22, 16, 40, 0.7));
+        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.22); transition: transform 0.12s, box-shadow 0.16s, background 0.16s; }
+      #hm-modes .mcard:active { transform: scale(0.985); }
+      #hm-modes .mcard.on { background: linear-gradient(180deg, rgba(120, 96, 52, 0.5), rgba(42, 30, 22, 0.6)); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.8); }
+      #hm-modes .mcard .em { font-size: 22px; filter: drop-shadow(0 0 8px rgba(255, 200, 120, 0.35)); }
+      #hm-modes .mcard .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      #hm-modes .mcard .tx b { font-size: 12px; color: #fff2d6; letter-spacing: 0.02em; }
+      #hm-modes .mcard .tx small { font-size: 9.5px; color: rgba(200, 220, 255, 0.72); }
+      #hm-modes .mcard .now { font-size: 8.5px; letter-spacing: 0.12em; color: #ffe1a0; opacity: 0; }
+      #hm-modes .mcard.on .now { opacity: 0.95; }
+      #hm-modes .arclist { display: none; flex-direction: column; gap: 6px; margin: 9px 0 0; padding-top: 9px; border-top: 1px dashed rgba(241, 217, 164, 0.18); }
+      #hm-modes .arclist.on { display: flex; }
+      #hm-modes .acard { all: unset; display: flex; gap: 9px; padding: 9px 10px; border-radius: 13px; cursor: pointer;
+        background: rgba(255, 255, 255, 0.045); box-shadow: inset 0 0 0 1px rgba(180, 160, 255, 0.22); transition: transform 0.12s, background 0.16s; }
+      #hm-modes .acard:active { transform: scale(0.985); background: rgba(180, 160, 255, 0.14); }
+      #hm-modes .acard.needs { opacity: 0.62; }
+      #hm-modes .acard .em { font-size: 18px; }
+      #hm-modes .acard .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      #hm-modes .acard .tx b { font-size: 11px; color: #f5ecff; }
+      #hm-modes .acard .tx b i { font-style: normal; font-size: 8.5px; opacity: 0.5; }
+      #hm-modes .acard .tx small { font-size: 9px; color: #cfc0ff; }
+      #hm-modes .acard .tx em { font-style: normal; font-size: 8.5px; line-height: 1.4; color: rgba(230, 226, 246, 0.62); }
+      #hm-modes .foot { display: flex; justify-content: flex-end; margin-top: 9px; }
+      #hm-modes .foot .close { all: unset; padding: 7px 18px; border-radius: 999px; cursor: pointer; font-size: 10.5px; letter-spacing: 0.08em;
+        color: #fff2d6; background: rgba(255, 214, 140, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.55); }
+
+      /* 🎮 아케이드 — 원본 게임을 화면 가득 그대로 */
+      #hm-arcade { position: fixed; inset: 0; z-index: 60; display: none; background: #0b0716; }
+      #hm-arcade.on { display: block; }
+      #hm-arcade .bar { position: absolute; left: 0; right: 0; top: 0; height: 42px; z-index: 2; display: flex; align-items: center; gap: 8px;
+        padding: 0 max(8px, env(safe-area-inset-left)); background: linear-gradient(180deg, rgba(10, 7, 22, 0.92), rgba(10, 7, 22, 0.55)); }
+      #hm-arcade .bar .back, #hm-arcade .bar .reload { all: unset; cursor: pointer; padding: 6px 11px; border-radius: 10px; font-size: 10.5px; letter-spacing: 0.03em;
+        color: #fff2d6; background: rgba(255, 214, 140, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.5); }
+      #hm-arcade .bar b { font-size: 11.5px; color: #ffeec6; }
+      #hm-arcade .bar #hm-arc-by { flex: 1; min-width: 0; font-size: 9px; color: rgba(200, 220, 255, 0.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #hm-arcade iframe { position: absolute; inset: 42px 0 0 0; width: 100%; height: calc(100% - 42px); border: 0; background: #0b0716; }
+      body.arcading #hm, body.arcading #hm-lookpad { display: none !important; }
+
+      /* 🥊 결투장 모드 바 */
+      #hm-arena-bar { position: fixed; left: 50%; bottom: calc(var(--safe) + 8px); transform: translate(-50%, 12px); z-index: 22;
+        display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
+      #hm-arena-bar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+      #hm-arena-bar .row { display: flex; gap: 6px; }
+      #hm-arena-bar button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font-size: 10px; letter-spacing: 0.02em; white-space: nowrap;
+        color: #fff2d6; background: linear-gradient(180deg, rgba(48, 34, 30, 0.88), rgba(20, 12, 22, 0.86));
+        box-shadow: inset 0 0 0 1px rgba(255, 190, 150, 0.42), 0 6px 18px rgba(0, 0, 0, 0.4); }
+      #hm-arena-bar button:active { transform: scale(0.96); }
+      #hm-arena-bar .note { font-size: 8.5px; letter-spacing: 0.02em; color: rgba(255, 226, 200, 0.62); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
+
       /* 🕯 기억의 비석 버튼 + 이야기 카드 */
       #hm-memory-btn { position: absolute; left: 50%; bottom: calc(var(--safe) + 276px); transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
         transition: opacity 0.18s, transform 0.18s; box-sizing: border-box; padding: 7px 14px; border-radius: 999px; cursor: pointer; font-size: 11.5px; color: #ffeccf;
@@ -1014,6 +1088,7 @@
         <button id="hm-bag-btn" aria-label="가방">🎒</button>
         <button id="hm-map-btn" aria-label="지도 · 빠른 이동">🗺️</button>
         <button id="hm-face-btn" aria-label="얼굴시선 켜기" title="얼굴시선 · 1탭으로 켜기">👁️</button>
+        <button id="hm-mode-btn" class="mode" aria-label="놀이 방식 바꾸기" title="놀이 방식 · 자유월드 / 결투장 / 아케이드">🌿</button>
       </div>
       <div id="hm-top">
         <div id="hm-guard">
@@ -1108,10 +1183,11 @@
         </div>
         <div class="sec">게임</div>
         <div class="row">
+          <button data-mode="modes"><span>🎛</span><small>자유월드</small></button>
           <button data-mode="install"><span>📲</span><small id="hm-install-label">홈 화면에 추가</small></button>
           <button class="wide" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.3.2</b> · <span id="hm-upd-label">자동 확인</span></div>
+        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.4.0</b> · <span id="hm-upd-label">자동 확인</span></div>
         <div id="hm-upd" hidden></div>
         <div class="row" id="hm-upd-apply" hidden>
           <button class="wide go" data-mode="update-apply"><span>⬇</span><small>지금 새 판으로</small></button>
@@ -1320,7 +1396,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.3.2';
+        const CLIENT_VERSION = '1.4.0';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1417,7 +1493,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.3.2"></script>
-    <script type="module" src="assets/main.js?v=1.3.2"></script>
+    <script type="module" src="hands.js?v=1.4.0"></script>
+    <script type="module" src="assets/main.js?v=1.4.0"></script>
   </body>
 </html>

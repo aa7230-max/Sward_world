@@ -15,18 +15,19 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.3.2';
-import { createCloudPet } from './petcloud.js?v=1.3.2';
-import { mountPvp } from './pvp.js?v=1.3.2';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.3.2';
-import { createRealms } from './realms.js?v=1.3.2';
-import { mountAdventureUI } from './adventure-ui.js?v=1.3.2';
-import { createArena } from './arena.js?v=1.3.2';
-import { createBestiary } from './monsters.js?v=1.3.2';
-import { createV120 } from './v120.js?v=1.3.2';
-import { createHome } from './home.js?v=1.3.2';
-import { createGuide } from './guide.js?v=1.3.2';
-import { createRemix } from './remix.js?v=1.3.2';
+import { createCharacters } from './characters.js?v=1.4.0';
+import { createCloudPet } from './petcloud.js?v=1.4.0';
+import { mountPvp } from './pvp.js?v=1.4.0';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.4.0';
+import { createRealms } from './realms.js?v=1.4.0';
+import { mountAdventureUI } from './adventure-ui.js?v=1.4.0';
+import { createArena } from './arena.js?v=1.4.0';
+import { createBestiary } from './monsters.js?v=1.4.0';
+import { createV120 } from './v120.js?v=1.4.0';
+import { createHome } from './home.js?v=1.4.0';
+import { createGuide } from './guide.js?v=1.4.0';
+import { createRemix } from './remix.js?v=1.4.0';
+import { mountModes, ARCADE } from './modes.js?v=1.4.0';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -175,7 +176,9 @@ const S = {
   debug: false, help: false, menu: false, palSlot: -1, playing: false, started: 0, disposed: false, charThird: false,
   soundOn: true,
   logs: [], toastTimer: 0, comboTimer: 0, v3: null, v3b: null, dir: null, aimRaw: null,
-  proj: { x: 0, y: 0, on: false }, lock: { on: false, x: 0, y: 0, z: 0, t: 0 }, ilSet: false,
+  proj: { x: 0, y: 0, on: false }, ilSet: false,
+  // v1.4.0 — 🎯 톡으로 겨눈 적(자동 조준), 모드 허브, 결투장 집중, 마지막 시전 시각
+  lock: null, modes: null, mode: 'free', arenaFocus: false, arenaBoost: false, lastCastAt: 0,
   fpsAvg: 16, camAutoTried: false, handLostAt: 0,
   // 손맛 · 검기 · 날씨 · 스토리
   slashAt: 0, shakeAt: 0, comboFx: 0,
@@ -632,13 +635,27 @@ function fire(h, why) {
   log(`시전 · ${sp.kr} ${Math.round(Math.min(1, power) * 100)}% (${why})`);
   emit('cast', { side: h.side, slot: SLOT_NUM[c.slot], spell: S.slots[c.slot], power: Math.round(Math.min(1, power) * 100) / 100, range: Math.round(range * 10) / 10 });
   S.boost = 0;
+  // 🎯 톡으로 겨눈 적이 있으면 그것부터 — 조준이 흔들리지 않게 그 적에게서 방향을 잡아요
+  const locked = lockFoeNow();
+  try {
+    if (locked) {
+      const cam0 = S.lab?.camera;
+      if (cam0) {
+        const dx = locked.x - cam0.position.x, dy = locked.y - cam0.position.y, dz = locked.z - cam0.position.z;
+        const l = Math.hypot(dx, dy, dz) || 1;
+        S.dir.set(dx / l, dy / l, dz / l);
+      }
+    }
+  } catch (e) { }
   try { fxFire(Math.min(1, power), range, sp.key); } catch (e) { }
+  S.lastCastAt = now();
   // ── 실제 피해는 '날아가는 탄'이 도착할 때 — 빠르게 움직이면 MISS, 방어 중이면 GUARD ──
   try {
     const cam = S.lab?.camera; if (cam) {
       const dir = aimDir(S.dir).clone();
-      const tgt = (S.aimLock && S.lab && Math.hypot(S.aimLock.x - cam.position.x, S.aimLock.z - cam.position.z) < 48)
-        ? S.aimLock : S.realms?.lockTarget(cam.position, dir, 46);
+      const tgt = locked
+        || ((S.aimLock && S.lab && Math.hypot(S.aimLock.x - cam.position.x, S.aimLock.z - cam.position.z) < 48)
+          ? S.aimLock : S.realms?.lockTarget(cam.position, dir, 46));
       if (tgt) {
         const dx = tgt.x - cam.position.x, dy = tgt.y - cam.position.y, dz = tgt.z - cam.position.z;
         const l = Math.hypot(dx, dy, dz) || 1;
@@ -1260,8 +1277,10 @@ function makeFx() {
   FX.tex = circleTexture(false);
   FX.texSoft = circleTexture(true);
   const ringMat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0, side: THREE.DoubleSide });
+  // v1.4.0 — 링은 '원판'으로 그려요. 평면의 네 귀퉁이(투명 픽셀)를 블렌딩하지 않아 같은 그림에 필레이트가 21% 가벼워요.
+  const RING_GEO = new THREE.CircleGeometry(0.5, 36);
   for (let i = 0; i < 4; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat(FX.tex));
+    const m = new THREE.Mesh(RING_GEO, ringMat(FX.tex));
     m.visible = false; m.renderOrder = 8; m.frustumCulled = false;
     S.lab.scene.add(m);
     FX.rings.push({ mesh: m, t: 0, life: 0, size: 1, spin: 0 });
@@ -1269,7 +1288,8 @@ function makeFx() {
   for (let i = 0; i < 3; i++) {
     const g = new THREE.CylinderGeometry(0.09, 0.015, 1, 6, 1, true);
     g.translate(0, 0.5, 0);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    // v1.4.0 — 광선은 앞면만 그려요(밖에서 보는 둥근 관이라 겉모습은 같고, 블렌딩 픽셀이 절반).
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide }));
     m.visible = false; m.renderOrder = 9; m.frustumCulled = false;
     S.lab.scene.add(m);
     FX.beams.push({ mesh: m, t: 0, life: 0 });
@@ -1302,7 +1322,7 @@ function makeFx() {
     line.frustumCulled = false; line.visible = false; line.renderOrder = 10;
     S.lab.scene.add(line);
     FX.arc = line; FX.arcN = N; FX.arcArr = arr;
-    const hit = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat(FX.tex));
+    const hit = new THREE.Mesh(RING_GEO, ringMat(FX.tex));
     hit.visible = false; hit.renderOrder = 9; hit.frustumCulled = false;
     S.lab.scene.add(hit);
     FX.hitRing = hit;
@@ -1327,7 +1347,7 @@ function makeFx() {
   {
     const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     orb.visible = false; orb.frustumCulled = false; S.lab.scene.add(orb);
-    const rng = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat(FX.tex));
+    const rng = new THREE.Mesh(RING_GEO, ringMat(FX.tex));
     rng.visible = false; rng.frustumCulled = false; rng.renderOrder = 9; S.lab.scene.add(rng);
     S.prayer.orb = orb; S.prayer.ring = rng;
   }
@@ -1349,10 +1369,18 @@ function fxFire(power, range, key) {
   if (!FX.rings.length) return;
   const THREE = S.THREE, lab = S.lab;
   const cam = lab.camera;
-  const dir = aimDir(S.dir);
+  const dir = aimDir(S.dir).clone();
+  // 🎯 톡으로 겨눈 적이 있으면 광선도 그 적을 향해요 — 자동 조준이 눈에 보이게
+  const lk = S.lock;
+  if (lk) {
+    const dx = lk.x - cam.position.x, dy = lk.y - cam.position.y, dz = lk.z - cam.position.z;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    dir.set(dx / l, dy / l, dz / l);
+  }
   const origin = S.v3.copy(cam.position).addScaledVector(dir, 1.1);
   const hit = S.aimRaw ? S.aimRaw(cam.position, dir, 70) : null;
-  const dist = Math.min(range, hit ? hit.dist : range);
+  const dist = lk ? Math.min(range * 1.35, Math.hypot(lk.x - cam.position.x, lk.y - cam.position.y, lk.z - cam.position.z))
+    : Math.min(range, hit ? hit.dist : range);
   const end = S.v3b.copy(cam.position).addScaledVector(dir, dist);
   // 연속 명중 콤보: 광선·마법진이 굵고 커지고 오래 남아요 (스킬 효과 자체는 그대로)
   const cb = clamp((S.combo || 0) / 5, 0, 1);
@@ -1634,7 +1662,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.3.2', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.4.0', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -1928,6 +1956,23 @@ function watchMagic(dt) {
 /* ───────────────────────── 자동 초점(락온) ─────────────────────────
    시야 안의 가장 가까운·정면 마물에 표적이 붙고, 차징 중에는 그쪽으로 부드럽게 조준을 도와줘요. */
 function updateAuto(t) {
+  // 🎯 톡으로 겨눈 적이 있으면 그 적이 곧 조준 대상이에요 (표시·자동 초점·피해가 모두 이걸 따라요)
+  if (S.lock) {
+    const lab0 = S.lab;
+    if (lab0) {
+      const lk = lockFoeNow();
+      if (lk) {
+        const cam0 = lab0.camera;
+        const a0 = S.auto;
+        a0.on = true; a0.has = true; a0.locked = true;
+        a0.x = lk.x; a0.y = lk.y; a0.z = lk.z; a0.hp = lk.hp; a0.max = lk.max; a0.boss = !!lk.boss;
+        a0.nm = lk.nm || S.lock.name;
+        a0.d = Math.hypot(lk.x - cam0.position.x, lk.y - cam0.position.y, lk.z - cam0.position.z);
+        if (t - S.auto.t >= 80) { S.auto.t = t; paintTarget(); }
+        return;
+      }
+    }
+  }
   if (!S.auto.on) { if (S.auto.has) { S.auto.has = false; paintTarget(); } return; }
   if (t - S.auto.t < 200) return;
   S.auto.t = t;
@@ -1947,6 +1992,7 @@ function updateAuto(t) {
     if (score > bs) { bs = score; best = f; bd = d; }
   }
   const a = S.auto;
+  a.locked = false;
   if (best) {
     a.has = true; a.x = best.x; a.y = best.y; a.z = best.z; a.hp = best.hp; a.max = best.max; a.boss = !!best.boss; a.d = bd;
     a.nm = best.nm || (best.boss ? (S.village?.story?.bossName || '보스') : '그림자 마물');
@@ -1961,6 +2007,7 @@ function paintTarget() {
   if (x < -40 || x > innerWidth + 40 || y < -40 || y > innerHeight + 40) { el.classList.remove('on'); return; }
   el.classList.add('on');
   el.classList.toggle('boss', a.boss);
+  el.classList.toggle('lock', !!a.locked);
   el.style.transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0)`;
   const nm = $('hm-target-nm'), dd = $('hm-target-d'), hp = $('hm-target-hp');
   if (nm && nm.textContent !== a.nm) nm.textContent = a.nm;
@@ -2125,6 +2172,7 @@ function installFrameCap() {
     · 패드: DPR 1.0 상한(최소 0.94) · 장축 1100~1280px 상한 → 픽셀 수를 1/2~1/4로
     · 버벅이면 동적 해상도(dyn 1.0→0.85)로 한 단계 더 — 업스케일 번짐은 화질 모드에서 조절해요. */
 let fitBusy = false;
+const fitLast = { cw: 0, ch: 0, pr: 0 };
 function fitRenderSize(log) {
   const r = S.lab?.renderer, c = r?.domElement;
   if (!r || !c || fitBusy) return;
@@ -2141,15 +2189,23 @@ function fitRenderSize(log) {
     const capLong = qp === 1 ? (pad ? 1400 : 1100) : qp === 2 ? 1920 : (pad ? 1280 : (desk ? 1800 : 1600));
     const topDpr = qp === 2 ? 1.25 : (pad ? 1.0 : (qp === 1 ? 0.85 : (desk ? 1.25 : 1.15)));
     const minDpr = qp === 1 ? (pad ? 0.9 : 0.8) : (pad ? 1.0 : 1.0);   // 초경량에서만 1.0 아래로
-    const top = Math.min(topDpr, capLong / long);
+    // 🥊 v1.4.0 — 결투장 모드에서는 자유월드 지형을 통째로 숨겨 GPU가 남으니, 해상도 상한을 한 단계 올려요.
+    const boost = S.arenaBoost ? 1.12 : 1;
+    const top = Math.min(topDpr * boost, (capLong * boost) / long);
     let pr = Math.max(minDpr, Math.min(devicePixelRatio || 1, top));
     if (S.qMode === 0) pr = Math.max(minDpr, pr * [1, 0.97, 0.94, 0.92, 0.9][clamp(S.level, 0, 4)]);
     pr *= clamp(S.dyn || 1, pad ? 0.85 : (qp === 1 ? 0.85 : 0.88), 1);   // 동적 해상도 하한
     pr = Math.max(minDpr, Math.min(pr, top));
-    if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
-    r.setSize(cw, ch, false);
+    // v1.4.0 — 실제로 달라졌을 때만 다시 잡아요. (같은 크기로 setSize를 부르면 캔버스 버퍼를 통째로
+    //   다시 만듭니다 — 스킬 한 번에 자동 해상도가 여러 번 깜빡이면 그게 곧 '렉'이에요.)
+    const same = fitLast.cw === cw && fitLast.ch === ch && Math.abs(fitLast.pr - pr) <= 0.004 && Math.abs(r.getPixelRatio() - pr) <= 0.004;
     S.dpr = pr;
-    postFit(true);
+    if (!same) {
+      fitLast.cw = cw; fitLast.ch = ch; fitLast.pr = pr;
+      if (Math.abs(r.getPixelRatio() - pr) > 0.004) r.setPixelRatio(pr);
+      r.setSize(cw, ch, false);
+      postFit(true);
+    }
     if (log) log(`해상도 · ${Math.round(cw * pr)}×${Math.round(ch * pr)} (DPR ${pr.toFixed(2)}${pad ? ' · 패드' : ''})`);
   } catch (e) { } finally { fitBusy = false; }
 }
@@ -2229,13 +2285,22 @@ function watchQuality(dt) {
   //    하한은 '번짐'과의 타협점 — 패드 0.85 · 폰 0.9 (그 아래로는 내리지 않아요).
   S.dyn = S.dyn || 1;
   const dynFloor = S.pad ? 0.85 : (S.qPref === 1 ? 0.85 : 0.88);
-  if (ms > 22 && S.dyn > dynFloor) { S.dynAt = (S.dynAt || 0) + dt; if (S.dynAt > 0.4) { S.dynAt = 0; S.dyn = Math.max(dynFloor, +(S.dyn - 0.08).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); } }
-  else if (ms < 16.2 && S.dyn < 1) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 6) { S.dynUpAt = 0; S.dyn = Math.min(1, +(S.dyn + 0.06).toFixed(2)); fitRenderSize(); } }
-  else { S.dynAt = 0; S.dynUpAt = 0; }
+  /* v1.4.0 — 해상도를 바꾸는 순간은 캔버스 버퍼를 새로 만드는 순간이라 그 자체가 한 번 끊겨요.
+     그래서 ① 시전·이펙트가 살아 있는 동안은 손대지 않고 ② 0.9초 넘게 계속 느릴 때만
+     ③ 2.4초에 한 번씩만 내려요. (예전엔 0.4초마다 0.08씩 내려서, 스킬 한 방에 해상도가
+     여러 번 깜빡이며 오히려 더 끊겼어요.) */
+  const busy = !!S.castHold || anyCharge() || (now() - (S.lastCastAt || 0) < 700) || (Date.now() - (S.lastResizeAt || 0) < 2400);
+  if (ms > 22 && S.dyn > dynFloor && !busy) {
+    S.dynAt = (S.dynAt || 0) + dt;
+    if (S.dynAt > 0.9) { S.dynAt = 0; S.lastResizeAt = Date.now(); S.dyn = Math.max(dynFloor, +(S.dyn - 0.07).toFixed(2)); fitRenderSize(); log(`동적 해상도 ↓ ${S.dyn}`); }
+  }
+  else if (ms < 16.2 && S.dyn < 1 && !busy) { S.dynUpAt = (S.dynUpAt || 0) + dt; if (S.dynUpAt > 8) { S.dynUpAt = 0; S.lastResizeAt = Date.now(); S.dyn = Math.min(1, +(S.dyn + 0.05).toFixed(2)); fitRenderSize(); } }
+  else if (!busy) { S.dynAt = 0; S.dynUpAt = 0; }
   // 🆘 아주 무거운 순간(28ms≈35fps 미만)에는 그림자(이미 꺼짐)·파티클·손 추론을 즉시 줄여요
-  if (ms > 28) {
+  if (ms > 28 && !busy) {
     S.padSlowN = (S.padSlowN || 0) + 1;
-    if (S.padSlowN % 30 === 0) {
+    if (S.padSlowN % 60 === 0 && Date.now() - (S.lastTrimAt || 0) > 3000) {
+      S.lastTrimAt = Date.now();
       S.particleCap = Math.max(60, Math.round(S.particleCap * 0.7));
       S.inferEvery = Math.min(100, S.inferEvery + 6);
       try { S.village?.setDetail?.(Math.min(4, S.level + 1)); } catch (e) { }
@@ -2244,6 +2309,18 @@ function watchQuality(dt) {
   } else if (ms < 18) { S.padSlowN = 0; }
   if (S.slowAt > 1.4 && S.level < 4) { S.level++; S.slowAt = 0; applyQuality(); log(`자동 품질 ↓ 단계 ${S.level}`); }
   else if (S.fastAt > 7 && S.level > 0) { S.level--; S.fastAt = 0; applyQuality(); log(`자동 품질 ↑ 단계 ${S.level}`); }
+}
+
+/* ───────────────────────── v1.4.0 모드 표시 ───────────────────────── */
+const MODE_UI = { free: ['🌿', '자유월드'], arena: ['🥊', '결투장'], arcade: ['🎮', '아케이드'] };
+function paintModeChip() {
+  const m = S.modes?.mode || 'free';
+  const [em, nm] = MODE_UI[m] || MODE_UI.free;
+  const b = $('hm-mode-btn');
+  if (b) { b.textContent = em; b.title = `놀이 방식 · ${nm} (눌러서 바꿔요)`; b.classList.toggle('arena', m === 'arena'); b.classList.toggle('arcade', m === 'arcade'); }
+  const row = document.querySelector('#hm-menu [data-mode="modes"] small');
+  if (row) row.textContent = nm;
+  document.body.classList.toggle('mode-arena', m === 'arena');
 }
 
 /* ───────────────────────── 지역 · 대시 HUD ───────────────────────── */
@@ -2316,11 +2393,15 @@ function frame() {
     if (S.cal.scanning) { paintScan(); if (t >= S.cal.endAt) finishScan(false); }
     if (S.pet.g) { updatePet(dt); paintPet(t); petThink(t); }
     const vdt = (() => { try { return S.v120 ? S.v120.dtScale(dt) : dt; } catch (e) { return dt; } })();
-    if (S.village) S.village.update(vdt);
+    // 🥊 v1.4.0 — 결투장 모드: 마을 건물 물리·주민·침입 방어·내 마을 갱신을 통째로 쉬어요.
+    //   화면에 남은 결투장과 스킬에 GPU·CPU를 몰아 주는 것이 이 모드의 핵심이에요.
+    const focus = !!S.arenaFocus;
+    if (!focus && S.village) S.village.update(vdt);
     if (S.realms) { try { S.realms.update(vdt); } catch (e) { if (!S.realmErr) { S.realmErr = 1; errLog(e); } } }
     if (S.v120) { try { S.v120.update(dt); } catch (e) { if (!S.v120Err) { S.v120Err = 1; errLog(e); } } }
-    if (S.home) { try { S.home.update(dt); } catch (e) { if (!S.homeErr) { S.homeErr = 1; errLog(e); } } }
+    if (!focus && S.home) { try { S.home.update(dt); } catch (e) { if (!S.homeErr) { S.homeErr = 1; errLog(e); } } }
     if (S.arena) { try { S.arena.update(dt); } catch (e) { } }
+    if (S.modes) { try { S.modes.update(dt); } catch (e) { } }
     if (S.bestiary) { try { S.bestiary.update(dt, S.lab?.camera?.position); } catch (e) { } }
     if (S.advUI) { try { S.advUI.tick(dt); } catch (e) { } }
     if (S.guide) { try { S.guide.update(dt); } catch (e) { } }
@@ -2646,7 +2727,13 @@ function resetWorld() {
   log('복구');
 }
 
-/* ───────────────────────── 플로팅 조이스틱 ───────────────────────── */
+/* ───────────────────────── 터치 조작: 화면을 가운데로 나눠요 ─────────────────────────
+   승룡님 요청(v1.4.0):
+     · 화면 **아래 절반**(세로 50% 아래, 왼쪽·오른쪽 어디든)을 터치·드래그하면 그 자리에
+       플로팅 방향키가 잡혀 이동해요. (우하단 대시·달리기·점프 버튼을 직접 누르면 그 버튼이 먼저예요)
+     · 화면 **위 절반**(위쪽 어디든)을 터치·드래그하면 시선을 돌려요.
+     · 위 절반을 톡 누르면 그 자리의 적을 겨눠요 — 적이면 자동 조준(락온)이 붙고, 빈 곳이면
+       그 방향으로 스킬이 나가요. (예전처럼 화면 어디를 눌러도 시전되지는 않아요: 아래 절반은 이동이에요) */
 function bindJoystick() {
   const zone = $('hm-touch'), joy = $('hm-joy'), knob = $('hm-knob');
   if (!zone || !joy || !knob) return;
@@ -2667,6 +2754,7 @@ function bindJoystick() {
   };
   const down = (e) => {
     if (id !== null) return;
+    if (S.modes?.arcadeOpen || S.modes?.hubOpen) return;
     id = e.pointerId; S.joy.id = id;
     $('hm-joy-ghost')?.classList.add('gone');
     place(e.clientX, e.clientY);
@@ -2695,15 +2783,17 @@ function bindJoystick() {
   addEventListener('pointercancel', (e) => { if (e.pointerId === id) up(e); });
 }
 
-/* ───────────────────────── 화면 끌어 시선 · 톡 눌러 시전 ───────────────────────── */
+/* ───────────────────────── 위 절반: 시선 끌기 · 톡 눌러 적 조준 ───────────────────────── */
 function bindLookPad() {
   const pad = document.createElement('div');
   pad.id = 'hm-lookpad';
-  pad.style.cssText = 'position:fixed;inset:0;z-index:5;touch-action:none;pointer-events:auto;';
+  // 위 절반만 받아요 — 아래 절반은 이동(hm-touch)이에요.
+  pad.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:50%;z-index:5;touch-action:none;pointer-events:auto;';
   document.body.insertBefore(pad, $('hm'));
   let id = null, x = 0, y = 0, downAt = 0, moved = 0;
   pad.addEventListener('pointerdown', (e) => {
     if (id !== null) return;
+    if (S.modes?.arcadeOpen || S.modes?.hubOpen) return;
     if (S.camAutoTried === false) { S.camAutoTried = true; }
     id = e.pointerId; x = e.clientX; y = e.clientY; downAt = now(); moved = 0;
     S.look.id = id;
@@ -2720,12 +2810,126 @@ function bindLookPad() {
     if (e.pointerId !== id) return;
     const held = now() - downAt;
     id = null; S.look.id = null;
-    if (moved < 12 && held < 300) tapCast(e.clientX, e.clientY);
+    if (moved < 14 && held < 340) tapAim(e.clientX, e.clientY);
   };
   pad.addEventListener('pointerup', up);
   pad.addEventListener('pointercancel', up);
 }
 
+/** 톡 누른 자리에 적이 있으면 자동 조준을 붙이고, 없으면 그 방향으로 시전해요. */
+function tapAim(cx, cy) {
+  const foe = pickFoeAt(cx, cy);
+  if (foe) {
+    lockOn(foe, true);
+    return;
+  }
+  // 빈 곳: 잡고 있던 자동 조준을 풀고, 예전처럼 누른 방향으로 한 번 쏴요
+  if (S.lock) { S.lock = null; paintLockBadge(); }
+  tapCast(cx, cy);
+}
+
+/** 손가락 아래(화면 좌표)에서 가장 가까운 적을 찾아요 — 크기·거리에 맞춰 여유 반경을 줘요. */
+function pickFoeAt(cx, cy) {
+  const lab = S.lab; if (!lab || !S.realms) return null;
+  let list = [];
+  try { list = S.realms.foes?.() || []; } catch (e) { return null; }
+  const cam = lab.camera; if (!cam) return null;
+  let best = null, bs = 1e9;
+  for (const f of list) {
+    if (!projectPoint(f.x, f.y, f.z)) continue;
+    const sx = S.proj.x, sy = S.proj.y;
+    if (sx < -60 || sx > innerWidth + 60 || sy < -60 || sy > innerHeight + 60) continue;
+    const dx = f.x - cam.position.x, dy = f.y - cam.position.y, dz = f.z - cam.position.z;
+    const dist = Math.hypot(dx, dy, dz) || 1;
+    // 1m 키의 적이 화면에서 차지하는 반높이 ≈ 600/dist px — 손가락 여유를 넉넉히 더해요
+    const r = clamp(760 / dist, 34, 96) * (f.boss ? 1.25 : 1);
+    const d = Math.hypot(sx - cx, sy - cy);
+    if (d > r) continue;
+    if (d / r < bs) { bs = d / r; best = f; }
+  }
+  return best && { ...best, d: Math.hypot(best.x - cx, best.z - cy) };
+}
+
+/** 적에게 자동 조준을 붙여요(같은 적을 다시 누르면 풀려요). fire()·합체기·블랙홀이 모두 이걸 써요. */
+function lockOn(foe, castNow) {
+  if (!foe) return false;
+  const nowT = now();
+  if (S.lock && S.lock.id === foe.id && nowT - (S.lock.at || 0) < 1200) {
+    // 같은 적을 두 번 톡 → 조준 해제
+    S.lock = null; paintLockBadge();
+    combo('🎯 자동 조준 해제', '', 900); buzz(8);
+    return false;
+  }
+  S.lock = {
+    id: foe.id, kind: foe.kind, name: foe.nm || (foe.boss ? '보스' : '적'),
+    x: foe.x, y: foe.y, z: foe.z, hp: foe.hp, max: foe.max, size: foe.size || 1,
+    boss: !!foe.boss, d: foe.d || 0, at: nowT,
+  };
+  paintLockBadge();
+  combo(`🎯 ${S.lock.name} 자동 조준`, '스킬이 이 적을 향해 날아가요', 1400);
+  buzz([12, 26, 12]); Sfx.chime();
+  log(`자동 조준 · ${S.lock.name}`);
+  if (castNow) {
+    // 누르자마자 한 번 — 지금 장전된 스킬로 바로 쏴요
+    try {
+      if (!anyCharge()) {
+        const slot = S.slot | 0, sp = spellOf(slot);
+        if (cdLeft(slot) <= 0.09) {
+          S.cool[slot] = now() + cdMs(slot) * 0.55;   // 톡 조준은 쿨을 조금만 써요
+          const cam0 = S.lab?.camera;
+          if (cam0) {
+            const dx = foe.x - cam0.position.x, dy = foe.y - cam0.position.y, dz = foe.z - cam0.position.z;
+            const l = Math.hypot(dx, dy, dz) || 1;
+            S.dir.set(dx / l, dy / l, dz / l);
+          }
+          S.lastCastAt = now();
+          fxFire(0.35, S.range, sp.key);
+          fireAtLock(0.3);
+        }
+      }
+    } catch (e) { errLog(e); }
+  }
+  return true;
+}
+
+/** 락온 표시(#hm-target)에 '자동 조준' 표시를 붙여요 */
+function paintLockBadge() {
+  const el = $('hm-target');
+  if (el) el.classList.toggle('lock', !!S.lock);
+  paintTarget();
+}
+
+/** 락온한 적의 지금 위치를 찾아요 (없으면 null) */
+function lockFoeNow() {
+  if (!S.lock) return null;
+  let list = [];
+  try { list = S.realms?.foes?.() || []; } catch (e) { return null; }
+  const f = list.find((q) => q.id === S.lock.id);
+  if (!f) { S.lock = null; paintLockBadge(); return null; }
+  S.lock.x = f.x; S.lock.y = f.y; S.lock.z = f.z; S.lock.hp = f.hp; S.lock.max = f.max; S.lock.size = f.size;
+  return f;
+}
+
+/** 락온한 적에게 짧게 한 발 (톡 조준) */
+function fireAtLock(power) {
+  const lab = S.lab; if (!lab || !S.lock) return;
+  const cam = lab.camera, t = S.lock;
+  const dx = t.x - cam.position.x, dy = t.y - cam.position.y, dz = t.z - cam.position.z;
+  const l = Math.hypot(dx, dy, dz) || 1;
+  const sp = spellOf(S.slot | 0);
+  const dmg = (10 + power * 26) * (sp.dmg || 1) * (S.realms?.atkMul || 1) * (S.v120?.dmgMul || 1);
+  if (sp.base === 'singularity') { try { S.v120?.castBlackHole(power + 0.4, S.range, { x: t.x, y: t.y, z: t.z }); } catch (e) { } return; }
+  try {
+    S.realms?.cast({
+      x: cam.position.x + (dx / l) * 1.1, y: cam.position.y + (dy / l) * 1.1, z: cam.position.z + (dz / l) * 1.1,
+      dx: dx / l, dy: dy / l, dz: dz / l, power, range: Math.max(S.range, 12), dmg, skill: sp.key, color: sp.col,
+      target: { id: t.id, kind: t.kind, x: t.x, y: t.y, z: t.z, name: t.name, hp: t.hp, max: t.max, size: t.size },
+    });
+  } catch (e) { errLog(e); }
+}
+
+/* ───────────────────────── 캐릭터 · 시점 ───────────────────────── */
+/** 빈 곳을 톡 — 누른 자리로 시선을 옮겨 그 방향으로 한 번 시전해요(예전과 같은 손맛). */
 function tapCast(cx, cy) {
   const lab = S.lab; if (!lab) return;
   const cam = lab.camera, w = lab.walker;
@@ -2738,6 +2942,7 @@ function tapCast(cx, cy) {
   selectSpell(S.slot);
   S.castHold = true; S.capOn = true;
   S.charge = { side: 'touch', slot: S.slot, at: now() - 300, power: 0.3, range: S.range };
+  S.lastCastAt = now();
   setTimeout(() => {
     if (S.charge && S.charge.side === 'touch') {
       const c = S.charge; S.charge = null; S.castHold = false; S.releaseFrames = 3;
@@ -2745,8 +2950,6 @@ function tapCast(cx, cy) {
     }
   }, 120);
 }
-
-/* ───────────────────────── 캐릭터 · 시점 ───────────────────────── */
 async function setChar(key) {
   if (!CHAR_KR[key]) return;
   if (key === S.charKey && S.chars?.state?.ready) return;
@@ -3655,7 +3858,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.3.2');
+      const { createVillage } = await import('./village.js?v=1.4.0');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
@@ -3791,6 +3994,8 @@ async function boot() {
     $('hm-book-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBook(); });
     $('hm-bag-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openBag(); });
     $('hm-map-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.advUI?.openMap(); });
+    $('hm-mode-btn')?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); S.modes?.open(true); });
+    document.querySelector('#hm-menu [data-mode="modes"]')?.addEventListener('pointerdown', (e) => { e.preventDefault(); S.menu = false; $('hm-menu')?.classList.remove('on'); $('hm-menu-btn')?.classList.remove('on'); S.modes?.open(true); });
   } catch (e) { console.warn('realms:', e); errLog(e); }
 
   S.chars = createCharacters({ THREE: lab.THREE, scene: lab.scene, lab });
@@ -3819,6 +4024,15 @@ async function boot() {
 
   // ⚔️ 1:1 링크 대전 (시그널링은 구름 Worker, 대전 데이터는 P2P)
   try { S.pvp = mountPvp({ THREE: lab.THREE, scene: lab.scene, lab, get: () => S, toast, log }); } catch (e) { console.warn('pvp:', e); }
+
+  // 🎛 v1.4.0 — 놀이 방식 허브: 🌿 자유월드 · 🥊 1:1 AI 결투장 · 🎮 리믹스 아케이드
+  try {
+    S.modes = mountModes({
+      S, lab, get: () => S, toast, log, combo,
+      refreshUI: () => { try { paintModeChip(); } catch (e) { } },
+    });
+    paintModeChip();
+  } catch (e) { console.warn('modes', e); }
 
   // HUD 다리
   S.hands.Right.card = $('hm-card-r'); S.hands.Left.card = $('hm-card-l');
@@ -3955,7 +4169,25 @@ function prewarm() {
   const lab = S.lab; if (!lab || S.disposed) return;
   try {
     const r = lab.renderer;
+    // v1.4.0 — 스킬 이펙트(링·광선·검기·결계)는 평소 `visible=false`라 compile()이 건너뛰어요.
+    //   첫 시전에서 셰이더를 새로 컴파일하느라 '뚝' 끊기던 것이라, 잠깐 보이게 해 두고(투명도 0) 미리 구워 둬요.
+    const shown = [];
+    const mark = (m) => { if (m && m.visible === false) { shown.push(m); m.visible = true; } };
+    try {
+      for (const q of FX.rings) mark(q.mesh);
+      for (const q of FX.beams) mark(q.mesh);
+      for (const q of FX.slashes) mark(q.mesh);
+      mark(FX.hitRing); mark(FX.wardRing); mark(FX.shield); mark(FX.shieldGlow); mark(FX.arc);
+      mark(S.prayer.orb); mark(S.prayer.ring);
+    } catch (e) { }
+    const ops = shown.map((m) => m.material?.opacity);
+    for (const m of shown) { if (m.material) m.material.opacity = 0; }
     r.compile(lab.scene, lab.camera);
+    for (let i = 0; i < shown.length; i++) {
+      const m = shown[i];
+      if (m.material && ops[i] != null) m.material.opacity = ops[i];
+      m.visible = false;
+    }
     r.shadowMap.autoUpdate = false;
     r.shadowMap.needsUpdate = true;
     log('셰이더 예열 완료');
@@ -4059,6 +4291,17 @@ function api() {
     // ⚔️ v1.2.0 검사용 (실기기 없이도 모든 기능을 수치로 확인)
     v120: () => S.v120?.debug || null,
     arena: () => ({ on: !!S.arena?.on, mode: S.arena?.mode || '', stats: S.arena?.stats || null }),
+    // 🎛 v1.4.0 — 모드 허브 · 결투장 · 아케이드 검사용
+    modes: () => S.modes?.state || null,
+    mode: (id) => { try { return S.modes?.set(id) ?? false; } catch (e) { return false; } },
+    modeHub: (on) => { try { S.modes?.open(on !== false); return !!S.modes?.hubOpen; } catch (e) { return false; } },
+    arcade: (slug) => { try { S.modes?.openArcade(slug); return S.modes?.arcadeSlug || ''; } catch (e) { return ''; } },
+    arcadeClose: () => { try { S.modes?.closeArcade(); return !S.modes?.arcadeOpen; } catch (e) { return false; } },
+    // 🎯 톡 조준 검사용
+    lock: () => (S.lock ? { id: S.lock.id, name: S.lock.name, hp: Math.round(S.lock.hp), max: Math.round(S.lock.max) } : null),
+    tapAt: (x, y) => { tapAim(x, y); return S.lock ? { name: S.lock.name } : null; },
+    pickAt: (x, y) => { const f = pickFoeAt(x, y); return f ? { name: f.nm, kind: f.kind } : null; },
+    touch: () => ({ zone: $('hm-touch')?.getBoundingClientRect() || null, look: $('hm-lookpad')?.getBoundingClientRect() || null, joy: [S.joy.x, S.joy.y] }),
     arenaTest: (on) => { try { if (on) S.arena?.enter('duel'); else S.arena?.exit(); } catch (e) { } return !!S.arena?.on; },
     hole: (power = 1, range = 14) => { try { S.v120?.castBlackHole(power, range); } catch (e) { } return true; },
     aoe: (x, z, r = 6, d = 30) => S.realms?.aoe?.(x, S.lab.world.ground(x, z) + 1, z, r, d)?.length ?? 0,

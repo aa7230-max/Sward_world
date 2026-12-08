@@ -943,12 +943,13 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
   }
 
   /* ── 대결 ── */
-  function challenge(id) {
+  function challenge(id, opt) {
     const n = npcs.find((x) => x.id === id);
     if (!n) return { ok: false, why: '없는 상대' };
     if (state.duel) return { ok: false, why: '이미 대결 중' };
     const p = playerAt();
-    if (Math.hypot(p.x - n.x, p.z - n.z) > 14) return { ok: false, why: '조금 더 가까이 가 주세요' };
+    // v1.4.0 — 결투장 모드에서는 우리가 상대를 결투장 안에 데려다 세우므로 거리 조건을 건너뛸 수 있어요
+    if (!opt?.force && Math.hypot(p.x - n.x, p.z - n.z) > 14) return { ok: false, why: '조금 더 가까이 가 주세요' };
     state.duel = { npc: n, hp: n.max, max: n.max, guard: false, guardT: 0, atkT: 2.2, t: 0, stolen: false };
     n.inDuel = true; n.hp = n.max; n.guard.visible = false;
     emit('duel', { phase: 'start', id, name: n.name, hp: n.max, max: n.max, x: n.x, y: n.y, z: n.z });
@@ -1133,9 +1134,10 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
     let near = null, nd = 30;
     for (const n of npcs) {
       // 다른 마을 NPC는 그리지도, 계산하지도 않아요(지역 컬링 v1.1.1)
-      if (here && n.region !== here) { if (n.g.visible) n.g.visible = false; continue; }
+      // v1.4.0 — 결투장 모드에서는 '지금 겨루는 상대'만 보여요(다른 마을 NPC는 그대로 숨김).
+      if (!state.arena && here && n.region !== here) { if (n.g.visible) n.g.visible = false; continue; }
       const d = Math.hypot(p.x - n.x, p.z - n.z);
-      const vis = d < 52;
+      const vis = state.arena ? (n.inDuel || d < 60) : d < 52;
       n.g.visible = vis;
       if (!vis) continue;
       n.orb.material.opacity = 0.6 + 0.35 * Math.sin(performance.now() / 500 + n.phase);
@@ -1452,6 +1454,16 @@ export function createRealms({ THREE, scene, world, groundY, player, village, on
       if (regions.signGroup) regions.signGroup.visible = Math.hypot(p.x - home.x, p.z - home.z) < 70;
     }
     const here = nearest ? nearest.id : state.active;
+    // v1.4.0 — 🥊 결투장 모드: 바깥 세상(요괴·아이템 스폰·마을 NPC)은 쉬고, 결투 상대·탄·대결 판정만 돌려요.
+    if (state.arena) {
+      updateNpcs(dt, p, here);
+      updateDuel(dt, p);
+      updateShots(dt);
+      updateTele(dt);
+      state.nearNpc = null;
+      state.spawnT = rnd(4, 7);
+      return;
+    }
     updateNpcs(dt, p, here);
     const live = updateBeasts(dt, p, here);
     updateItems(dt, p);
