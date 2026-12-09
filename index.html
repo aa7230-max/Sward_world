@@ -958,6 +958,8 @@
       #hm-arcade .bar b { font-size: 11.5px; color: #ffeec6; }
       #hm-arcade .bar #hm-arc-by { flex: 1; min-width: 0; font-size: 9px; color: rgba(200, 220, 255, 0.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #hm-arcade iframe { position: absolute; inset: 42px 0 0 0; width: 100%; height: calc(100% - 42px); border: 0; background: #0b0716; }
+      #hm-arcade .ah-note { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: 4px; z-index: 3; pointer-events: none;
+        font-size: 8.5px; letter-spacing: 0.04em; color: rgba(255, 238, 200, 0.5); text-shadow: 0 1px 5px #000; }
       body.arcading #hm, body.arcading #hm-lookpad { display: none !important; }
       /* 결투장 모드에서는 '내 마을 수호' HUD 는 잠시 숨겨요 (결투에 필요한 것만 남김) */
       body.mode-arena #hm-guard, body.mode-arena #hm-threat { display: none; }
@@ -1190,7 +1192,7 @@
           <button data-mode="install"><span>📲</span><small id="hm-install-label">홈 화면에 추가</small></button>
           <button class="wide" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.4.0</b> · <span id="hm-upd-label">자동 확인</span></div>
+        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.4.1</b> · <span id="hm-upd-label">자동 확인</span></div>
         <div id="hm-upd" hidden></div>
         <div class="row" id="hm-upd-apply" hidden>
           <button class="wide go" data-mode="update-apply"><span>⬇</span><small>지금 새 판으로</small></button>
@@ -1399,7 +1401,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.4.0';
+        const CLIENT_VERSION = '1.4.1';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1496,7 +1498,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.4.0"></script>
-    <script type="module" src="assets/main.js?v=1.4.0"></script>
+    <script type="module" src="hands.js?v=1.4.1"></script>
+    <script type="module" src="assets/main.js?v=1.4.1"></script>
   </body>
 </html>

@@ -1,1 +1,0 @@
-var e=new URL(`thunder_near_2-DYIfuSUB.ogg`,import.meta.url).href;export{e as default};

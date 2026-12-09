@@ -1,1 +1,0 @@
-var e=new URL(`lightning_crack-dyBk-Zu5.ogg`,import.meta.url).href;export{e as default};

@@ -1,4 +1,4 @@
-/* 🎮 아케이드 4종 검사 — 각 게임을 직접 열어 로드·자산·오류를 확인해요 (412×892) */
+/* 🎮 아케이드 3종 검사 — 각 게임을 직접 열어 로드·자산·오류를 확인해요 (412×892) */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 import { startServer } from './serve.mjs';
@@ -10,7 +10,6 @@ const browser = await chromium.launch({ args: ['--disable-dev-shm-usage','--use-
 const GAMES = [
   { slug: 'small-magic', name: 'Small Magic' },
   { slug: 'solar', name: 'Solar' },
-  { slug: 'terrarium', name: 'Terrarium' },
   { slug: 'wyrdholm', name: 'Wyrdholm' },
 ];
 const out = [];
@@ -25,14 +24,14 @@ for (const g of GAMES) {
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) bad.push(r.status() + ' ' + r.url().split('/arcade/')[1]); });
   const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/arcade/${g.slug}/index.html?slow`, { waitUntil: 'load' });
-  await page.waitForTimeout(g.slug === 'terrarium' || g.slug === 'wyrdholm' ? 12000 : 8000);
+  await page.waitForTimeout(g.slug === 'wyrdholm' ? 12000 : 8000);
   const st = await page.evaluate(() => ({
     title: document.title,
     canvas: !!document.querySelector('canvas'),
     bodyText: (document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 120),
   }));
   // 원본 라이선스 때문에 '없는 것이 정상'인 파일(README/MISSING_ASSETS에 적힌 것)만 예상된 404로 빼요
-  const EXPECTED = { 'small-magic': [/people\/wizard\.glb/], wyrdholm: [/assets\/models\/wanderer\.glb/], solar: [], terrarium: [] }[g.slug] || [];
+  const EXPECTED = { 'small-magic': [/people\/wizard\.glb/], wyrdholm: [/assets\/models\/wanderer\.glb/], solar: [] }[g.slug] || [];
   const unexpected = bad.filter((b) => !EXPECTED.some((re) => re.test(b)));
   out.push({ ...g, ...st, errs: errs.slice(0, 5), bad: bad.slice(0, 6), unexpected, expected: bad.filter((b) => EXPECTED.some((re) => re.test(b))), ms: Date.now() - t0 });
   console.log(`${g.slug}: canvas=${st.canvas} errs=${errs.length} bad=${bad.length} unexpected=${unexpected.length} ${st.title}`);

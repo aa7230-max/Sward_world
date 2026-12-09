@@ -1,4 +1,4 @@
-/* ⚔️ 소드 월드 v1.4.0 — 모드 허브 (우리가 쓴 코드, MIT)
+/* ⚔️ 소드 월드 v1.4.1 — 모드 허브 (우리가 쓴 코드, MIT)
    ─────────────────────────────────────────────────────────────────────────────
    승룡님이 정하신 세 가지 놀이 방식이에요. 한 번에 갈아타요.
 
@@ -11,8 +11,10 @@
       AI 라이벌과의 결투, 또는 친구와 온라인 1:1(초대 링크)을 여기서 바로 시작해요.
 
    🎮 리믹스 아케이드
-      승룡님이 가져오신 Patch.gg 리믹스 4종(small-magic · solar · terrarium · wyrdholm)을
+      승룡님이 가져오신 Patch.gg 리믹스 3종(small-magic · solar · wyrdholm)을
       소드 월드 안에서 그대로 골라 놀아요. 뒤로 가기 한 번이면 소드 월드로 돌아와요.
+      v1.4.1 — Terrarium(테라로 시작하는 게임)은 목록·파일에서 걷어냈어요.
+      남은 게임에는 본편과 같은 손 시뮬레이션·위/아래 절반 터치 조작을 arcade-hands.js 로 이어 줬어요.
 
    이 파일은 게임 원본(main.js)을 건드리지 않고, hands.js가 넘겨준 손잡이(S)만 읽어요.
    새 텍스처·모델 파일 없음. */
@@ -21,7 +23,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const $ = (id) => document.getElementById(id);
 const STORE = 'sword.mode';
 
-/* 아케이드 4종 — 각 게임의 실제 정체성을 그대로 적어요(원본 README/BRIEF에서 확인). */
+/* 아케이드 3종 — 각 게임의 실제 정체성을 그대로 적어요(원본 README/BRIEF에서 확인). */
 export const ARCADE = [
   {
     slug: 'small-magic', em: '🪄', name: 'Small Magic', by: 'bruno-de-padua',
@@ -34,11 +36,6 @@ export const ARCADE = [
     desc: '해 질 녘 붓터치로 그린 작은 태양계를 빠르게 오가며 행성과 궤도를 둘러보는 여행.',
   },
   {
-    slug: 'terrarium', em: '🪴', name: 'Terrarium', by: 'blendi',
-    tag: '유리병 속 살아 있는 세계',
-    desc: '책상 스탠드 불빛 아래 유리병 속 세계를 돌봐요. 비·번개·씨앗·계절을 건네면 때가 되면 스스로 답해요.',
-  },
-  {
     slug: 'wyrdholm', em: '🪓', name: 'Wyrdholm', by: 'blendi',
     tag: '북유럽 섬 생존', needs: 'player',
     desc: '아무것도 없이 도착한 북유럽 섬. 나무를 베고 집을 세우고 모닥불을 피워 겨울과 트롤을 견뎌요. (플레이어 모델이 Mixamo 라이선스라 이 사본에는 없어, 원본에서 열어야 시작돼요.)',
@@ -48,7 +45,7 @@ export const ARCADE = [
 export const MODES = [
   { id: 'free', em: '🌿', name: '자유월드 · 내 마을 수호', tag: '다섯 마을 여행 · 마을 건설 · 침입 방어' },
   { id: 'arena', em: '🥊', name: '1:1 · AI 결투장', tag: '결투장 한 맵에서 최고 화질로 겨루기' },
-  { id: 'arcade', em: '🎮', name: '리믹스 아케이드', tag: '원본 리믹스 4종 그대로 플레이' },
+  { id: 'arcade', em: '🎮', name: '리믹스 아케이드', tag: '원본 리믹스 3종 · 손·터치 조작으로 플레이' },
 ];
 
 export function mountModes({ S, lab, get, toast, log, combo, refreshUI }) {
@@ -102,7 +99,8 @@ export function mountModes({ S, lab, get, toast, log, combo, refreshUI }) {
           <span id="hm-arc-by"></span>
           <button class="reload" aria-label="다시 시작">↻</button>
         </div>
-        <iframe id="hm-arc-frame" title="리믹스 아케이드" allow="autoplay; fullscreen; gamepad" referrerpolicy="no-referrer"></iframe>`;
+        <iframe id="hm-arc-frame" title="리믹스 아케이드" allow="autoplay; fullscreen; gamepad; camera" referrerpolicy="no-referrer"></iframe>
+        <div class="ah-note">🖐 손 시뮬레이션 · 아래 절반 이동 · 위 절반 시점</div>`;
       document.body.appendChild(elArc);
       elArc.querySelector('.back').addEventListener('pointerdown', (e) => { e.preventDefault(); closeArcade(); });
       elArc.querySelector('.reload').addEventListener('pointerdown', (e) => { e.preventDefault(); reloadArcade(); });
@@ -151,6 +149,7 @@ export function mountModes({ S, lab, get, toast, log, combo, refreshUI }) {
     if (by) by.textContent = `${g.tag} · by ${g.by}`;
     if (fr) { fr.src = `./arcade/${g.slug}/index.html`; }
     elArc.classList.add('on');
+    toast('🖐 손 시뮬레이션은 왼쪽 위 🖐 버튼 · 아래 절반은 이동, 위 절반은 시점이에요', 2800);
     document.body.classList.add('arcading');
     pauseGame(true);
     log(`아케이드 · ${g.name}`);

@@ -1,1 +1,0 @@
-var e=new URL(`seed_pop_1-CvMO3xdi.ogg`,import.meta.url).href;export{e as default};

@@ -31,7 +31,7 @@ const hub = await page.evaluate(() => ({
   needs: [...document.querySelectorAll('#hm-modes .acard.needs')].map((b) => b.dataset.slug),
 }));
 ok('모드 허브 — 3개 모드 카드', hub.on && hub.cards.join(',') === 'free,arena,arcade', JSON.stringify(hub.cards));
-ok('아케이드 4종 카드 (Wyrdholm은 원본 필요 표시)', hub.arc.length === 4 && hub.needs.join(',') === 'wyrdholm', JSON.stringify(hub.arc));
+ok('아케이드 3종 카드 (Wyrdholm은 원본 필요 표시)', hub.arc.length === 3 && hub.needs.join(',') === 'wyrdholm', JSON.stringify(hub.arc));
 try { await page.screenshot({ path: '/workspace/downloads/sword140-hub-412.png', timeout: 60000 }); } catch (e) { }
 await page.evaluate(() => window.GrumMagic.modeHub(false));
 

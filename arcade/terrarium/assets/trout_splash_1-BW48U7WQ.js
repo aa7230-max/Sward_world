@@ -1,1 +1,0 @@
-var e=new URL(`trout_splash_1-Ch123k9A.ogg`,import.meta.url).href;export{e as default};

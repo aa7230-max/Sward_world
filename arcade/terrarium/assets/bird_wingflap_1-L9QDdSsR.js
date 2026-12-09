@@ -1,1 +1,0 @@
-var e=new URL(`bird_wingflap_1-fPqn_PPE.ogg`,import.meta.url).href;export{e as default};

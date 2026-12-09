@@ -1,1 +1,0 @@
-var e=new URL(`bee_buzz-DnPAWTH5.ogg`,import.meta.url).href;export{e as default};

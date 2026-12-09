@@ -1,1 +1,0 @@
-var e=new URL(`rabbit_thump_1-BFPNbn6y.ogg`,import.meta.url).href;export{e as default};

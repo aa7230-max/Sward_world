@@ -1,1 +1,0 @@
-var e=new URL(`bed_waterfall-ByKWJ3jY.ogg`,import.meta.url).href;export{e as default};

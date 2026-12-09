@@ -44,7 +44,7 @@ const base = await page.evaluate(() => {
     zone: t.zone, look: t.look, modes: G.modes(), btn: document.getElementById('hm-mode-btn')?.textContent,
   };
 });
-ok('버전 v1.4.0', /1\.4\.0/.test(base.ver), base.ver);
+ok('버전 v1.4.x', /1\.4\.[0-9]+/.test(base.ver), base.ver);
 ok('아래 절반 = 이동 영역(전체 폭)', base.zone && base.zone.width === 412 && base.zone.top === 446, JSON.stringify(base.zone));
 ok('위 절반 = 시선 영역', base.look && base.look.height === 446 && base.look.top === 0, JSON.stringify(base.look));
 

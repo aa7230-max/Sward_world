@@ -1,1 +1,0 @@
-var e=new URL(`owl_hoot_1-BXHmN3zt.ogg`,import.meta.url).href;export{e as default};

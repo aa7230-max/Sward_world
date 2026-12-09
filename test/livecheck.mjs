@@ -22,7 +22,7 @@ console.log(JSON.stringify(st));
 await page.evaluate(() => window.GrumMagic.mode('arena'));
 await page.waitForTimeout(1800);
 console.log(JSON.stringify(await page.evaluate(() => ({ modes: window.GrumMagic.modes(), bar: document.getElementById('hm-arena-bar')?.classList.contains('on') }))));
-await page.evaluate(() => { window.GrumMagic.mode('free'); window.GrumMagic.arcade('terrarium'); });
+await page.evaluate(() => { window.GrumMagic.mode('free'); window.GrumMagic.arcade('solar'); });
 await page.waitForTimeout(9000);
 const fr = page.frames().find(f => f.url().includes('/arcade/terrarium/'));
 console.log('arcade frame', fr ? await fr.evaluate(() => ({ t: document.title, c: !!document.querySelector('canvas') })).catch(e=>({e:String(e).slice(0,60)})) : 'none');

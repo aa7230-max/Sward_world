@@ -1,1 +1,0 @@
-var e=new URL(`mouse_squeak_1-tt5BZsxf.ogg`,import.meta.url).href;export{e as default};
