@@ -418,6 +418,33 @@
       #hm-menu button.wide small { font-size: 10px; }
       #hm-menu button.quit { color: #ffd7d7; box-shadow: inset 0 0 0 1px rgba(255, 150, 150, 0.35); }
 
+      /* ── 🖐️ 손동작별 기술 가이드 (설정 서랍 안 접이식) ── */
+      #hm-menu .hg { margin: 2px 0 3px; border-radius: 11px; background: rgba(255, 255, 255, 0.045);
+        box-shadow: inset 0 0 0 1px rgba(241, 217, 164, 0.16); overflow: hidden; }
+      #hm-menu .hg > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 7px 9px;
+        cursor: pointer; font-size: 10.5px; letter-spacing: 0.02em; color: #efe3c8; }
+      #hm-menu .hg > summary::-webkit-details-marker { display: none; }
+      #hm-menu .hg > summary .em { flex: none; font-size: 13px; }
+      #hm-menu .hg > summary .ttl { flex: 1; font-size: 10.5px; opacity: 0.92; }
+      #hm-menu .hg > summary .arw { flex: none; font-style: normal; font-size: 9px; opacity: 0.65; transition: transform 0.18s; }
+      #hm-menu .hg[open] > summary { border-bottom: 1px solid rgba(241, 217, 164, 0.14); }
+      /* 접힌 상태는 확실히 감춰요 — 브라우저가 ::details-content 로 처리하는 경우에도 확실하게 */
+      #hm-menu .hg:not([open]) > .hg-b { display: none; }
+      #hm-menu .hg[open] > summary .arw { transform: rotate(180deg); }
+      #hm-menu .hg > summary:active { background: rgba(255, 214, 140, 0.12); }
+      #hm-menu .hg-b { padding: 2px 8px 8px; }
+      #hm-menu .hg-h { margin: 7px 0 2px; font-size: 8px; letter-spacing: 0.16em; opacity: 0.5; }
+      #hm-menu .hg-i { display: flex; align-items: flex-start; gap: 5px; padding: 2px 0; font-size: 9.5px; line-height: 1.42; color: #e8dfc9; }
+      #hm-menu .hg-i b { flex: none; width: 15px; text-align: center; font-size: 11.5px; font-weight: 400; line-height: 1.35; }
+      #hm-menu .hg-i span { flex: 1; min-width: 0; word-break: keep-all; }
+      #hm-menu .hg-i em { font-style: normal; color: #fff0c8; }
+      #hm-menu .hg-note { margin: 7px 0 0; padding: 5px 6px; border-radius: 8px; font-size: 9px; line-height: 1.45;
+        color: #d9e6f2; background: rgba(159, 228, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(159, 228, 255, 0.16); word-break: keep-all; }
+      /* 가이드를 펼치면 서랍을 조금 넓혀 한 줄에 더 담아요 — 좁은 폰에서도 읽기 쉽게 */
+      #hm-menu:has(#hm-hg[open]) { width: min(330px, 78vw); }
+      #hm-menu:has(#hm-hg[open]) .hg-i { font-size: 10px; }
+      #hm-menu:has(#hm-hg[open]) .hg-i b { font-size: 12px; }
+
       /* ── 왼쪽 아래: 플로팅 조이스틱 ── */
       /* v1.4.0 — 화면 아래 절반은 '어디를 눌러도' 이동이에요(왼쪽·오른쪽 상관없이 그 자리에 방향키가 잡혀요).
          우하단 대시·달리기·점프·앉기·날기 버튼은 이 위에 있어서, 버튼을 직접 누르면 그 버튼이 먼저예요. */
@@ -1138,6 +1165,34 @@
         <div class="row">
           <button class="wide" data-mode="pvp"><span>⚔️</span><small>1:1 대전 (링크로 초대)</small></button>
         </div>
+        <div class="sec">🖐️ 손동작별 기술</div>
+        <details id="hm-hg" class="hg">
+          <summary><span class="em">🖐️</span><span class="ttl">손동작별 기술 가이드</span><i class="arw">▾</i></summary>
+          <div class="hg-b">
+            <div class="hg-h">스킬 고르기 · 오른손 1~4 / 왼손 6~9</div>
+            <div class="hg-i"><b>1️⃣</b><span>손가락 <em>하나</em> → 오른손 <em>1번</em> · 왼손 6번</span></div>
+            <div class="hg-i"><b>2️⃣</b><span><em>검지·중지</em> 둘 → 2번 · 왼손 7번</span></div>
+            <div class="hg-i"><b>3️⃣</b><span>셋 → 3번 · 왼손 8번</span></div>
+            <div class="hg-i"><b>4️⃣</b><span>넷(엄지 접기) → 4번 · 왼손 9번</span></div>
+            <div class="hg-h">발동</div>
+            <div class="hg-i"><b>✊</b><span><em>주먹</em> → 장전한 기술 발동. 쥔 시간(최대 1.2초)이 길수록 강해져요</span></div>
+            <div class="hg-i"><b>〰️</b><span>쥔 채로 <em>빠르게 휘두르면</em> 검기가 바로 날아가요</span></div>
+            <div class="hg-i"><b>📏</b><span>손을 <em>카메라에서 멀리</em> 밀수록 사거리 ↑ (7~21m · 개발로 최대 34m)</span></div>
+            <div class="hg-i"><b>💨</b><span>쥔 채 손을 <em>화면 밖으로</em> 빼도 그 자리에서 발동</span></div>
+            <div class="hg-i"><b>⚡</b><span><em>양손에 하나씩</em> 장전하고 두 주먹을 함께 0.3초 → <em>합체기</em></span></div>
+            <div class="hg-h">방어</div>
+            <div class="hg-i"><b>🖐</b><span>다섯 손가락 + <em>손등</em> 보이기 → 앞에 결계막</span></div>
+            <div class="hg-i"><b>✋</b><span>다섯 손가락 + <em>손바닥</em> 보이기 → 결계 해제</span></div>
+            <div class="hg-i"><b>⚔️</b><span>결계를 편 <em>0.5초 안</em>에 맞으면 <em>완벽 반사</em></span></div>
+            <div class="hg-h">시선 · 기도</div>
+            <div class="hg-i"><b>🤙</b><span><em>새끼손가락만</em> → 손을 움직여 시선을 ±90° 돌려요</span></div>
+            <div class="hg-i"><b>🙏</b><span><em>두 손을 가슴 앞에</em> 모으면 기도 — 무거운 기술 쿨이 최대 3.2배 빨라지고, 다음 공격 +50%까지</span></div>
+            <div class="hg-h">도움</div>
+            <div class="hg-i"><b>🎯</b><span>주먹을 쥐면 시야의 적에 자동 조준 · 적을 톡 눌러도 조준</span></div>
+            <div class="hg-i"><b>🔁</b><span>좌우 손이 반대로 잡히면 설정의 <em>손 좌우 반전</em></span></div>
+            <div class="hg-note">터치만 써도: 아래 절반 = 이동 · 위 절반 = 시선(적을 톡 = 조준) · 오른쪽 버튼 = 대시·달리기·점프·앉기·날기</div>
+          </div>
+        </details>
         <div class="sec">캐릭터</div>
         <div class="row">
           <button data-mode="char:grum"><span>☁️</span><small>구름</small></button>
@@ -1192,7 +1247,7 @@
           <button data-mode="install"><span>📲</span><small id="hm-install-label">홈 화면에 추가</small></button>
           <button class="wide" data-mode="quit"><span>✕</span><small>소드 월드 나가기</small></button>
         </div>
-        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.4.1</b> · <span id="hm-upd-label">자동 확인</span></div>
+        <div id="hm-ver" title="탭하면 최신 판을 확인해요">소드 월드 <b>v1.4.2</b> · <span id="hm-upd-label">자동 확인</span></div>
         <div id="hm-upd" hidden></div>
         <div class="row" id="hm-upd-apply" hidden>
           <button class="wide go" data-mode="update-apply"><span>⬇</span><small>지금 새 판으로</small></button>
@@ -1401,7 +1456,7 @@
       (() => {
         // ⚔️ 이 사본이 **실제로 실행 중인** 클라이언트 판 번호예요.
         //    배포할 때 version.json의 version과 이 값을 **같이** 올려 주세요(둘이 다르면 '새 버전이 있어요'로 떠요).
-        const CLIENT_VERSION = '1.4.1';
+        const CLIENT_VERSION = '1.4.2';
         const $id = (id) => document.getElementById(id);
 
         // 설정 아래 판 번호: 서버에서 받아 온 값이 아니라 '지금 도는 판'을 보여 줘요
@@ -1498,7 +1553,7 @@
         });
       })();
     </script>
-    <script type="module" src="hands.js?v=1.4.1"></script>
-    <script type="module" src="assets/main.js?v=1.4.1"></script>
+    <script type="module" src="hands.js?v=1.4.2"></script>
+    <script type="module" src="assets/main.js?v=1.4.2"></script>
   </body>
 </html>

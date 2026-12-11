@@ -1,4 +1,4 @@
-/* ⚔️ 소드 월드 v1.4.1 — 아케이드 손·터치 조작 다리 (우리가 쓴 코드, MIT)
+/* ⚔️ 소드 월드 v1.4.2 — 아케이드 손·터치 조작 다리 (우리가 쓴 코드, MIT)
    ─────────────────────────────────────────────────────────────────────────────
    리믹스 아케이드 게임(Solar · Small Magic)은 키보드·마우스로 놀게 만들어졌어요.
    이 파일은 원본 게임 코드를 고치지 않고, **소드 월드 본편·1:1 결투장과 같은 방식**으로 조작을 이어 줍니다.
@@ -421,7 +421,7 @@
   async function startWorker() {
     try {
       if (!H.worker) {
-        const w = new Worker('../../handworker.js?v=1.4.1', { type: 'module' });
+        const w = new Worker('../../handworker.js?v=1.4.2', { type: 'module' });
         await new Promise((res, rej) => {
           const to = setTimeout(() => rej(new Error('worker timeout')), 20000);
           w.onmessage = (e) => {

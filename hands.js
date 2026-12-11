@@ -15,19 +15,19 @@
    ─ 연출: 프리렌풍 마법진·광선은 풀링한 메시 몇 개로만 더해요. 게임 원본의 스킬 이펙트는 그대로 둬요.
    ─ 무게: 손 추론은 워커, 적응형 DPR(0.65~1.0)·그림자·파티클·물리 블록·가시거리를 FPS에 맞춰 자동 조절. */
 
-import { createCharacters } from './characters.js?v=1.4.1';
-import { createCloudPet } from './petcloud.js?v=1.4.1';
-import { mountPvp } from './pvp.js?v=1.4.1';
-import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.4.1';
-import { createRealms } from './realms.js?v=1.4.1';
-import { mountAdventureUI } from './adventure-ui.js?v=1.4.1';
-import { createArena } from './arena.js?v=1.4.1';
-import { createBestiary } from './monsters.js?v=1.4.1';
-import { createV120 } from './v120.js?v=1.4.1';
-import { createHome } from './home.js?v=1.4.1';
-import { createGuide } from './guide.js?v=1.4.1';
-import { createRemix } from './remix.js?v=1.4.1';
-import { mountModes, ARCADE } from './modes.js?v=1.4.1';
+import { createCharacters } from './characters.js?v=1.4.2';
+import { createCloudPet } from './petcloud.js?v=1.4.2';
+import { mountPvp } from './pvp.js?v=1.4.2';
+import { SKILLS, SLOT_NUM, baseIndex, DEFAULT_LOADOUT as DEFAULT_SLOTS } from './skills.js?v=1.4.2';
+import { createRealms } from './realms.js?v=1.4.2';
+import { mountAdventureUI } from './adventure-ui.js?v=1.4.2';
+import { createArena } from './arena.js?v=1.4.2';
+import { createBestiary } from './monsters.js?v=1.4.2';
+import { createV120 } from './v120.js?v=1.4.2';
+import { createHome } from './home.js?v=1.4.2';
+import { createGuide } from './guide.js?v=1.4.2';
+import { createRemix } from './remix.js?v=1.4.2';
+import { mountModes, ARCADE } from './modes.js?v=1.4.2';
 
 /* 폰에서 카메라 권한 창이나 앱 전환만으로 게임이 스스로 멈추지 않게 해요.
    원본 게임은 blur·visibilitychange·pointerlockchange 때 스스로 일시정지하고 어두운 메뉴를 띄워요.
@@ -179,7 +179,7 @@ const S = {
   proj: { x: 0, y: 0, on: false }, ilSet: false,
   // v1.4.0 — 🎯 톡으로 겨눈 적(자동 조준), 모드 허브, 결투장 집중, 마지막 시전 시각
   lock: null, modes: null, mode: 'free', arenaFocus: false, arenaBoost: false, lastCastAt: 0,
-  fpsAvg: 16, camAutoTried: false, handLostAt: 0,
+  fpsAvg: 16, camAutoTried: false, handLostAt: 0, handSeenAt: 0, inferNow: 0,
   // 손맛 · 검기 · 날씨 · 스토리
   slashAt: 0, shakeAt: 0, comboFx: 0,
   weather: 'clear', weatherAuto: true, rain: null, stars: null, sky: null, skyRad: 3000,
@@ -863,6 +863,7 @@ function onHands(list, ts, ms) {
     const got = best[side];
     if (got) {
       seen[side] = true;
+      S.handSeenAt = t;                       // v1.4.2 — 손 추론 간격을 '보이는 동안만 빠르게' 쓰는 신호
       readHand(h, got.lm, t);
       h.present = true; h.seenAt = t; h.score = got.score; h.frames++;
       if (S.cal.scanning && !S.cal.hand) { S.cal.hN++; S.cal.hSum += h.size; }
@@ -1662,7 +1663,7 @@ async function startCam() {
 async function startTracking() {
   if (!S.workerBad && !S.worker) {
     try {
-      const w = new Worker('handworker.js?v=1.4.1', { type: 'module' });
+      const w = new Worker('handworker.js?v=1.4.2', { type: 'module' });
       await new Promise((res, rej) => {
         const to = setTimeout(() => rej(new Error('worker timeout')), 25000);
         w.onmessage = (e) => {
@@ -1712,7 +1713,12 @@ function inferTick() {
   if (!S.cam || S.disposed) return;
   const v = S.video;
   const t = now();
-  if (t - lastInfer < S.inferEvery) return;
+  // v1.4.2 — 손이 1.2초 넘게 안 보이면 추론 간격을 늘려 CPU·발열을 아껴요.
+  //   손이 다시 보이면(또는 방금까지 보였으면) 곧바로 원래 간격으로 돌아와 손맛은 그대로예요.
+  const active = !!S.handSeenAt && (t - S.handSeenAt < 1200);
+  const every = active ? S.inferEvery : Math.min(120, Math.round(S.inferEvery * 1.8));
+  S.inferNow = every;
+  if (t - lastInfer < every) return;
   if (!v || v.readyState < 2 || !v.videoWidth) return;
   lastInfer = t;
   if (S.workerReady) {
@@ -2950,7 +2956,7 @@ function tapCast(cx, cy) {
     }
   }, 120);
 }
-async function setChar(key) {
+async function setChar(key, opts) {
   if (!CHAR_KR[key]) return;
   if (key === S.charKey && S.chars?.state?.ready) return;
   S.charKey = key;
@@ -2964,12 +2970,30 @@ async function setChar(key) {
     log('캐릭터 · 마법사(1인칭)');
     return;
   }
-  toast(`${CHAR_KR[key]} 불러오는 중…`, 1600);
+  if (!opts || !opts.silent) toast(`${CHAR_KR[key]} 불러오는 중…`, 1600);
   const ok = await S.chars?.select(key);
   S.charThird = !!ok;
   if (!ok) { toast(`${CHAR_KR[key]}를 못 불러와 1인칭으로 놀아요`, 2600); log('VRM 불러오기 실패'); }
   else { toast(`${CHAR_KR[key]}와 함께 초원으로`, 1400); log(`캐릭터 · ${CHAR_KR[key]} (3인칭)`); }
-  S.menu = false; $('hm-menu')?.classList.remove('on'); $('hm-menu-btn')?.classList.remove('on');
+  // v1.4.2 — 자동(부팅) 로딩일 때는 설정 서랍을 건드리지 않아요. 모델이 늦게 도착했다고
+  //   보고 있던 설정칸(손동작 가이드 등)이 저절로 닫히면 안 되니까요.
+  if (!opts || !opts.silent) { S.menu = false; $('hm-menu')?.classList.remove('on'); $('hm-menu-btn')?.classList.remove('on'); }
+}
+
+/* v1.4.2 — 캐릭터 VRM 로딩 예약: 첫 몇 프레임이 그려지고 화면이 한숨 돌린 뒤에 시작해요. */
+function scheduleCharLoad() {
+  if (S.charKey === 'wizard') return;
+  const idle = (fn, ms) => {
+    try { if (typeof requestIdleCallback === 'function') return requestIdleCallback(fn, { timeout: ms || 2600 }); } catch (e) { }
+    return setTimeout(fn, 600);
+  };
+  const waitFrames = (n) => {
+    if (S.disposed) return;
+    if ((S.frames || 0) < n) { setTimeout(() => waitFrames(n), 220); return; }
+    // 첫 그림 + 1.6초 뒤, 브라우저가 한가한 순간에 시작 (그 사이 손·이동은 이미 돌아가요)
+    setTimeout(() => idle(() => { if (!S.disposed) setChar(S.charKey, { silent: true }); }, 3000), 1600);
+  };
+  waitFrames(3);
 }
 
 function toggleView() {
@@ -3858,7 +3882,7 @@ async function boot() {
 
   if (!lab.ruin) {
     try {
-      const { createVillage } = await import('./village.js?v=1.4.1');
+      const { createVillage } = await import('./village.js?v=1.4.2');
       S.village = createVillage({
         THREE: lab.THREE, scene: lab.scene, world: lab.world,
         groundY: (x, z) => lab.world.ground(x, z),
@@ -3998,7 +4022,9 @@ async function boot() {
     document.querySelector('#hm-menu [data-mode="modes"]')?.addEventListener('pointerdown', (e) => { e.preventDefault(); S.menu = false; $('hm-menu')?.classList.remove('on'); $('hm-menu-btn')?.classList.remove('on'); S.modes?.open(true); });
   } catch (e) { console.warn('realms:', e); errLog(e); }
 
-  S.chars = createCharacters({ THREE: lab.THREE, scene: lab.scene, lab });
+  // v1.4.2 — 폰·패드에서는 내 캐릭터 텍스처도 1024px 상한 (11MB VRM의 2048 텍스처는 작게 보이는 모델에 과해요)
+  const texCap = S.qPref === 2 ? 0 : 1024;
+  S.chars = createCharacters({ THREE: lab.THREE, scene: lab.scene, lab, texCap });
   // 내 VRM이 준비되면 한 번만 복제해 NPC '챔피언'으로 세워요 (추가 다운로드 0)
   const vrmTry = setInterval(() => {
     if (S.disposed) return clearInterval(vrmTry);
@@ -4143,7 +4169,10 @@ async function boot() {
   setTimeout(() => { const v = $('hm-load'); if (v && !v.classList.contains('gone')) { v.classList.add('gone'); setTimeout(() => { v.style.display = 'none'; }, 800); } }, 9000);
 
   setTimeout(prewarm, 700);
-  if (S.charKey !== 'wizard') setTimeout(() => setChar(S.charKey), 800);
+  // v1.4.2 — 내 캐릭터 VRM(구름 11MB)은 **첫 그림이 뜨고 조작이 열린 뒤**로 미뤄요.
+  //   예전엔 부팅 0.8초에 셰이더 예열과 11MB 다운로드·텍스처 업로드가 한꺼번에 몰려
+  //   "화면은 떴는데 처음 몇 초가 버벅" 했어요. 이제 월드와 손 조작이 먼저 살아나고 모델이 도착해요.
+  scheduleCharLoad();
 
   lastFrame = now();
   rafId = requestAnimationFrame(frame);
@@ -4182,15 +4211,25 @@ function prewarm() {
     } catch (e) { }
     const ops = shown.map((m) => m.material?.opacity);
     for (const m of shown) { if (m.material) m.material.opacity = 0; }
-    r.compile(lab.scene, lab.camera);
-    for (let i = 0; i < shown.length; i++) {
-      const m = shown[i];
-      if (m.material && ops[i] != null) m.material.opacity = ops[i];
-      m.visible = false;
+    const done = () => {
+      for (let i = 0; i < shown.length; i++) {
+        const m = shown[i];
+        if (m.material && ops[i] != null) m.material.opacity = ops[i];
+        m.visible = false;
+      }
+      try { r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; } catch (e) { }
+      log('셰이더 예열 완료');
+    };
+    /* v1.4.2 — 셰이더 예열을 **비동기**로 돌려요.
+       compile() 은 그 자리에서 148개 프로그램을 다 구우며 메인 스레드를 1초 가까이 잡아먹어
+       "화면은 떴는데 처음 몇 초가 멈칫" 하는 원인이었어요. compileAsync 는 프레임 사이사이에
+       나눠 굽고(가능하면 GPU 병렬 컴파일), 그동안 조작·이동은 그대로 돌아가요. */
+    if (typeof r.compileAsync === 'function') {
+      r.compileAsync(lab.scene, lab.camera).then(done).catch(() => { try { r.compile(lab.scene, lab.camera); } catch (e) { } done(); });
+    } else {
+      r.compile(lab.scene, lab.camera);
+      done();
     }
-    r.shadowMap.autoUpdate = false;
-    r.shadowMap.needsUpdate = true;
-    log('셰이더 예열 완료');
   } catch (e) { errLog(e); }
 }
 
