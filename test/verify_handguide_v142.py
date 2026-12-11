@@ -17,9 +17,13 @@ ENV = dict(os.environ, LD_LIBRARY_PATH='/workspace/.tmp/pfx/usr/lib/x86_64-linux
 UA_MOBILE = 'Mozilla/5.0 (Linux; Android 14; SM-F946N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
 VIEWS = [('phone', 412, 892, 2.62, True), ('tablet', 884, 730, 1.5, False), ('desktop', 1280, 800, 1, False)]
 
-srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', ROOT],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(1.2)
+BASE = os.environ.get('SW_BASE', '')          # 비우면 로컬, 값이 있으면 그 주소(배포본)를 검사
+srv = None
+if not BASE:
+    srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', ROOT],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.2)
+    BASE = f'http://127.0.0.1:{PORT}'
 
 
 def shot(page, path):
@@ -49,7 +53,10 @@ def ok(name, cond, detail=''):
 
 try:
     with sync_playwright() as pw:
+        only = os.environ.get('SW_ONLY', '')
         for name, w, h, dpr, mobile in VIEWS:
+            if only and only != name:
+                continue
             browser = pw.chromium.launch(args=ARGS, env=ENV)
             ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr,
                                       is_mobile=mobile, has_touch=mobile,
@@ -61,7 +68,7 @@ try:
             page.on('console', lambda m: errs.append('console: ' + m.text[:180]) if m.type == 'error' else None)
             page.on('response', lambda r: errs.append('HTTP %d %s' % (r.status, r.url[:90])) if r.status >= 400 and 'favicon' not in r.url else None)
 
-            page.goto(f'http://127.0.0.1:{PORT}/index.html?sandbox&nowizard&nomusic&slow', wait_until='load')
+            page.goto(f'{BASE}/index.html?sandbox&nowizard&nomusic&slow', wait_until='load')
             try:
                 page.wait_for_function('() => window.GrumMagic && window.GrumMagic.state.frames > 6', timeout=200000)
             except Exception as e:
@@ -107,7 +114,8 @@ try:
 
             # ③ 끝까지 스크롤 — 가이드 마지막 문단이 서랍 안에
             page.wait_for_timeout(700)   # 서랍 폭이 넓어지며 글자가 다시 흐르는(reflow) 것을 기다림
-            page.evaluate("() => { const m=document.getElementById('hm-menu'); m.scrollTop = m.scrollHeight; }")
+            # 가이드 마지막 줄이 서랍 안으로 들어오는지 (서랍 안에서 스크롤로 닿을 수 있으면 OK)
+            page.evaluate("() => { const n=document.querySelector('#hm-hg .hg-note'); n.scrollIntoView({ block: 'end' }); }")
             page.wait_for_timeout(900)   # 스크롤 반영 + HUD 숨김 전환(visibility .2s, 소프트웨어 렌더에서는 더 느림)
             scrolled = page.evaluate("""() => {
               const menu = document.getElementById('hm-menu');
@@ -151,7 +159,7 @@ try:
             ok(f'[{name}] 404 없음', len(http4) == 0, ' | '.join(http4[:3]))
             browser.close()
 finally:
-    srv.terminate()
+    if srv: srv.terminate()
 
 print('\nALL PASS' if fails == 0 else f'\n{fails} FAIL')
 sys.exit(0 if fails == 0 else 1)
