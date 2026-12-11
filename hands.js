@@ -2983,17 +2983,14 @@ async function setChar(key, opts) {
 /* v1.4.2 — 캐릭터 VRM 로딩 예약: 첫 몇 프레임이 그려지고 화면이 한숨 돌린 뒤에 시작해요. */
 function scheduleCharLoad() {
   if (S.charKey === 'wizard') return;
-  const idle = (fn, ms) => {
-    try { if (typeof requestIdleCallback === 'function') return requestIdleCallback(fn, { timeout: ms || 2600 }); } catch (e) { }
-    return setTimeout(fn, 600);
-  };
+  // 첫 그림 한 장 + 0.9초 뒤에 시작해요. (requestIdleCallback 은 무거운 화면에서 오랫동안 안 와서
+  //  캐릭터가 한참 뒤에 나타나는 일이 있어, 시간으로 확실히 잡아요.)
   const waitFrames = (n) => {
     if (S.disposed) return;
-    if ((S.frames || 0) < n) { setTimeout(() => waitFrames(n), 220); return; }
-    // 첫 그림 + 1.6초 뒤, 브라우저가 한가한 순간에 시작 (그 사이 손·이동은 이미 돌아가요)
-    setTimeout(() => idle(() => { if (!S.disposed) setChar(S.charKey, { silent: true }); }, 3000), 1600);
+    if ((S.frames || 0) < n) { setTimeout(() => waitFrames(n), 200); return; }
+    setTimeout(() => { if (!S.disposed) setChar(S.charKey, { silent: true }); }, 900);
   };
-  waitFrames(3);
+  waitFrames(1);
 }
 
 function toggleView() {
@@ -4224,7 +4221,8 @@ function prewarm() {
        compile() 은 그 자리에서 148개 프로그램을 다 구우며 메인 스레드를 1초 가까이 잡아먹어
        "화면은 떴는데 처음 몇 초가 멈칫" 하는 원인이었어요. compileAsync 는 프레임 사이사이에
        나눠 굽고(가능하면 GPU 병렬 컴파일), 그동안 조작·이동은 그대로 돌아가요. */
-    if (typeof r.compileAsync === 'function') {
+    const forceSync = /[?&]syncwarm/.test(location.search);   // 검사용: 예전(동기 compile)과 비교 계측
+    if (!forceSync && typeof r.compileAsync === 'function') {
       r.compileAsync(lab.scene, lab.camera).then(done).catch(() => { try { r.compile(lab.scene, lab.camera); } catch (e) { } done(); });
     } else {
       r.compile(lab.scene, lab.camera);

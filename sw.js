@@ -71,7 +71,24 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // CDN(MediaPipe 등)은 손대지 않아요
-  if (/\.vrm$/i.test(url.pathname)) return;                  // VRM은 네트워크/브라우저 캐시에 맡겨요
+  // v1.4.2 — 내 캐릭터 VRM(구름 11MB)은 한 번 받으면 따로 캐시에 담아 두고 다시는 안 받아요.
+  //   (예전엔 매번 새로 받느라 실행할 때마다 11MB가 모바일 회선을 탔어요: '느려'의 큰 몫)
+  //   · 판이 바뀌어도 남겨 두는 별도 캐시('sword-world-vrm')를 써요 — 모델은 거의 안 바뀌니까요.
+  //   · 30MB가 넘는 응답은 캐시하지 않아요(용량 사고 방지).
+  if (/\.vrm$/i.test(url.pathname)) {
+    e.respondWith((async () => {
+      const c = await caches.open('sword-world-vrm');
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      try {
+        const len = Number(res.headers.get('content-length') || 0);
+        if (res && res.ok && (!len || len < 30 * 1024 * 1024)) c.put(req, res.clone()).catch(() => { });
+      } catch (err) { }
+      return res;
+    })());
+    return;
+  }
   // 🎮 v1.4.0 — 리믹스 아케이드(원본 게임 빌드)는 각자 자기 자산을 브라우저 캐시로 다뤄요.
   //   우리 캐시(수십 MB)에 섞이지 않게 손대지 않아요.
   if (/\/arcade\//i.test(url.pathname)) return;
