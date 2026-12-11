@@ -20,7 +20,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /* ───────────── VRM 액터 하나(내 캐릭터·대전 상대 공용) ─────────────
    lite: 대전 상대용 경량 모드 — 외형·모션은 그대로 VRM인데 온라인 60fps를 지키게
          텍스처 512px 상한 · 외곽선 제거(이미 toon 재질이라 없음) · 스프링본 1/3 빈도 · 그림자 끔 */
-function createVrmActor({ THREE, scene, lite = false }) {
+function createVrmActor({ THREE, scene, lite = false, texCap = 0 }) {
   // VRM의 MToon 셰이더는 무겁고, 다른 판의 three를 쓰는 이 화면에서는 프로그램이 서지 않는 기기가 있어요.
   // 그래서 VRM 색·그림(텍스처)만 그대로 받아 게임 쪽 three의 가벼운 toon 재질로 바꿔 그려요(발색은 그대로, 셰이더는 훨씬 가벼워요).
   function toonize(v) {
@@ -58,7 +58,7 @@ function createVrmActor({ THREE, scene, lite = false }) {
     });
   }
   const S = {
-    key: '', loading: null, vrm: null, root: null, gen: 0, lite: !!lite,
+    key: '', loading: null, vrm: null, root: null, gen: 0, lite: !!lite, texCap: texCap | 0,
     bones: null, lastUpdate: 0, phase: 0, blink: 2, blinkT: 0, sbTick: 0, sbAcc: 0,
     castPose: 0, jumpPose: 0, sitPose: 0, flyPose: 0, lean: 0, ready: false, err: '', height: 1.62,
     baseScale: 1,
@@ -135,6 +135,8 @@ function createVrmActor({ THREE, scene, lite = false }) {
     });
     // 경량 모드: 그림 텍스처를 512px 상한으로 줄여요(10MB VRM의 1024·2048 텍스처는 폰에서 무거워요).
     if (S.lite) shrinkTextures(v, 512);
+    // v1.4.2 — 내 캐릭터도 폰·패드에서는 1024 상한 (색·그림은 그대로, GPU 업로드·메모리만 가볍게)
+    else if (S.texCap) shrinkTextures(v, S.texCap);
     // 키를 1.62m로 맞추고 발이 땅에 닿게
     const bb = new THREE.Box3().setFromObject(v.scene);
     const raw = Math.max(0.1, bb.max.y - bb.min.y);
@@ -292,8 +294,8 @@ function createVrmActor({ THREE, scene, lite = false }) {
 }
 
 /* ───────────── 내 캐릭터: 게임의 walker를 그대로 따라가요 ───────────── */
-export function createCharacters({ THREE, scene, lab }) {
-  const a = createVrmActor({ THREE, scene });
+export function createCharacters({ THREE, scene, lab, texCap = 0 }) {
+  const a = createVrmActor({ THREE, scene, texCap });
   function update(dt, info = {}) {
     const w = lab?.walker;
     if (!w) return false;
